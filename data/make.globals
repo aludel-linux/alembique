@@ -1,0 +1,52 @@
+# What counts when neither the profile nor /etc/portage/make.conf says anything. The names and meanings are Portage's.
+# Do not edit it: updates replace it.
+GENTOO_MIRRORS="https://distfiles.gentoo.org"
+ACCEPT_PROPERTIES="*"
+ACCEPT_RESTRICT="*"
+
+DISTDIR="/var/cache/distfiles"
+PKGDIR="/var/cache/binpkgs"
+PORTAGE_TMPDIR="/var/tmp"
+
+BINPKG_FORMAT="gpkg"
+BINPKG_COMPRESS="zstd"
+BINPKG_GPG_VERIFY_GPG_HOME="/etc/portage/gnupg"
+PORTAGE_TRUST_HELPER="/usr/bin/getuto"
+GPG_VERIFY_USER_DROP="nobody"
+GPG_VERIFY_GROUP_DROP="nogroup"
+
+FETCHCOMMAND="wget -t 3 -T 60 --passive-ftp -O \"\${DISTDIR}/\${FILE}\" \"\${URI}\""
+RESUMECOMMAND="wget -c -t 3 -T 60 --passive-ftp -O \"\${DISTDIR}/\${FILE}\" \"\${URI}\""
+FETCHCOMMAND_RSYNC="rsync -LtvP \"\${URI}\" \"\${DISTDIR}/\${FILE}\""
+RESUMECOMMAND_RSYNC="rsync -LtvP \"\${URI}\" \"\${DISTDIR}/\${FILE}\""
+
+FEATURES="assume-digests binpkg-docompress binpkg-dostrip binpkg-logs binpkg-multi-instance
+	config-protect-if-modified distlocks ebuild-locks fixlafiles ipc-sandbox merge-sync multilib-strict
+	network-sandbox news parallel-fetch pid-sandbox preserve-libs protect-owned qa-unresolved-soname-deps
+	sandbox strict unknown-features-warn unmerge-logs unmerge-orphans userfetch userpriv usersandbox
+	usersync xattr"
+
+CONFIG_PROTECT="/etc"
+CONFIG_PROTECT_MASK="/etc/env.d"
+COLLISION_IGNORE="/lib/modules/* *.py[co] *\$py.class"
+UNINSTALL_IGNORE="/lib/modules/*"
+CLEAN_DELAY="5"
+EMERGE_WARNING_DELAY="10"
+
+PORTAGE_BZIP2_COMMAND="bzip2"
+PORTAGE_COMPRESS="bzip2"
+PORTAGE_COMPRESS_EXCLUDE_SUFFIXES="css gif htm[l]? jp[e]?g js pdf png"
+PORTAGE_WORKDIR_MODE="0700"
+PORTAGE_FETCH_CHECKSUM_TRY_MIRRORS="5"
+PORTAGE_FETCH_RESUME_MIN_SIZE="350K"
+PORTAGE_RSYNC_RETRIES="-1"
+PORTAGE_RSYNC_OPTS="--recursive --links --safe-links --perms --times --omit-dir-times --compress --force --whole-file --delete --stats --human-readable --timeout=180 --exclude=/distfiles --exclude=/local --exclude=/packages --exclude=/.git"
+PORTAGE_SYNC_STALE="30"
+PORTAGE_XATTR_EXCLUDE="btrfs.* security.evm security.ima security.selinux system.nfs4_acl user.apache_handler user.Beagle.* user.dublincore.* user.mime_encoding user.xdg.*"
+USE_ORDER="env:pkg:conf:defaults:pkginternal:features:repo:env.d"
+
+PORTAGE_ELOG_CLASSES="log warn error"
+PORTAGE_ELOG_SYSTEM="save_summary:log,warn,error,qa echo"
+PORTAGE_ELOG_MAILURI="root"
+PORTAGE_ELOG_MAILFROM="portage@localhost"
+PORTAGE_ELOG_MAILSUBJECT="[alm] messages of \${PACKAGE} on \${HOST}"

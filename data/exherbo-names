@@ -1,0 +1,415 @@
+# What packages of Exherbo are called in Gentoo, where the names differ.
+#   dev-scm/git dev-vcs/git        a package under another name
+#   media-libs/lcms2 media-libs/lcms:2   and with the slot it has there; "name:" takes any slot
+#   sys-libs/libgcc -              part of every system, nothing to install
+#   licence BSD-3 BSD              the same for licences
+# Lines like these in /etc/portage/exherbo-names add to it or replace some.
+app-admin/eclectic -
+app-admin/eclectic-clang -
+app-admin/eclectic-gcc -
+app-admin/eclectic-lld -
+app-admin/eclectic-llvm -
+app-admin/eclectic-python -
+app-arch/bsdunzip app-arch/libarchive
+app-arch/libjcat dev-libs/libjcat
+app-arch/libtar dev-libs/libtar
+app-arch/libzip dev-libs/libzip
+app-arch/lzo dev-libs/lzo
+app-arch/minizip-ng sys-libs/minizip-ng
+app-arch/p7zip app-arch/7zip
+app-arch/quazip dev-libs/quazip
+app-arch/xz app-arch/xz-utils
+app-cdr/cdrkit app-cdr/cdrtools
+app-cdr/genisoimage app-cdr/cdrtools
+app-cdr/libburn dev-libs/libburn
+app-cdr/libisoburn dev-libs/libisoburn
+app-cdr/libisofs dev-libs/libisofs
+app-crypt/gpgme app-crypt/gpgme:
+app-crypt/gpgmepp dev-cpp/gpgmepp
+app-crypt/krb5 app-crypt/mit-krb5
+app-crypt/libsecret app-crypt/libsecret:
+app-crypt/p11-kit app-crypt/p11-kit:
+app-crypt/volume_key dev-libs/volume_key
+app-dicts/aspell app-text/aspell
+app-dicts/aspell-pt_BR app-dicts/aspell-pt-br
+app-doc/asciidoc app-text/asciidoc
+app-doc/docbook2X app-text/docbook2X
+app-doc/doxygen app-text/doxygen
+app-doc/ldoc dev-lua/ldoc
+app-doc/scdoc app-text/scdoc
+app-editors/vim-core app-editors/vim-core:
+app-editors/vim-runtime app-editors/vim-core:
+app-laptop/radeontool sys-apps/radeontool
+app-misc/miscfiles sys-apps/miscfiles
+app-misc/tree app-text/tree
+app-spell/aspell app-text/aspell
+app-spell/hunspell app-text/hunspell
+app-terminal/tmux app-misc/tmux
+app-text/asciidoctor dev-ruby/asciidoctor
+app-text/enca app-i18n/enca
+app-text/ghostscript app-text/ghostscript-gpl
+app-text/jq app-misc/jq
+app-text/markdown app-text/discount
+app-text/md4c dev-libs/md4c
+app-text/pdfcrack app-crypt/pdfcrack
+app-text/source-highlight dev-util/source-highlight
+app-text/tidy app-text/htmltidy
+app-text/tidy-html5 app-text/htmltidy
+app-text/unicode-data app-i18n/unicode-data
+app-virtualization/moby app-containers/docker
+core/json-glib dev-libs/json-glib
+dev-build/autoconf:2.5 dev-build/autoconf:2.69
+dev-build/autoconf:2.7 dev-build/autoconf:
+dev-build/automake dev-build/automake:
+dev-cpp/abseil dev-cpp/abseil-cpp
+dev-cpp/cppunit dev-util/cppunit
+dev-cpp/libsigc++ dev-libs/libsigc++
+dev-cpp/range dev-cpp/range-v3
+dev-db/libpqxx dev-libs/libpqxx
+dev-db/postgresql dev-db/postgresql:
+dev-db/postgresql-client dev-db/postgresql:
+dev-db/tdb sys-libs/tdb
+dev-db/xapian-core dev-libs/xapian
+dev-golang/go-md2man dev-go/go-md2man
+dev-lang/LuaJIT dev-lang/luajit
+dev-lang/clang llvm-core/clang
+dev-lang/clang:0 llvm-core/clang:
+dev-lang/colm dev-util/colm
+dev-lang/erlang dev-lang/erlang:
+dev-lang/guile dev-scheme/guile
+dev-lang/llvm llvm-core/llvm
+dev-lang/llvm:0 llvm-core/llvm:
+dev-lang/lua:0 dev-lang/lua:
+dev-lang/node net-libs/nodejs:
+dev-lang/openjdk dev-java/openjdk
+dev-lang/openjdk-bin dev-java/openjdk-bin
+dev-lang/openjdk-bin:1.8 dev-java/openjdk-bin:8
+dev-lang/openjdk-bin:11.0 dev-java/openjdk-bin:11
+dev-lang/openjdk:1.8 dev-java/openjdk:8
+dev-lang/openjdk:11.0 dev-java/openjdk:11
+dev-lang/perl dev-lang/perl:
+dev-lang/vala dev-lang/vala:
+dev-libs/argp-standalone sys-libs/argp-standalone
+dev-libs/c-client net-libs/c-client
+dev-libs/cjson dev-libs/cJSON
+dev-libs/compiler-rt llvm-runtimes/compiler-rt
+dev-libs/compiler-rt:0 llvm-runtimes/compiler-rt:
+dev-libs/courier-authlib net-libs/courier-authlib
+dev-libs/fast-float dev-cpp/fast_float
+dev-libs/fmt dev-libs/libfmt
+dev-libs/gflags dev-cpp/gflags
+dev-libs/glib-networking net-libs/glib-networking
+dev-libs/gmp dev-libs/gmp:
+dev-libs/gnutls net-libs/gnutls
+dev-libs/gobject-introspection dev-libs/gobject-introspection:
+dev-libs/hwloc sys-apps/hwloc
+dev-libs/json dev-cpp/nlohmann_json
+dev-libs/jsoncpp dev-libs/jsoncpp:
+dev-libs/libcupsfilters net-print/libcupsfilters
+dev-libs/libdbi dev-db/libdbi
+dev-libs/libdom net-libs/libdom
+dev-libs/libevent dev-libs/libevent:
+dev-libs/libglvnd media-libs/libglvnd
+dev-libs/libmd app-crypt/libmd
+dev-libs/libnl dev-libs/libnl:
+dev-libs/libpaper app-text/libpaper
+dev-libs/libpcap net-libs/libpcap
+dev-libs/libppd net-print/libppd
+dev-libs/libpsl net-libs/libpsl
+dev-libs/libsecret app-crypt/libsecret:
+dev-libs/libu2f-host app-crypt/libu2f-host
+dev-libs/libucontext sys-libs/libucontext
+dev-libs/libunwind sys-libs/libunwind
+dev-libs/libusbx virtual/libusb:1
+dev-libs/libxcrypt sys-libs/libxcrypt
+dev-libs/libxml2 dev-libs/libxml2:
+dev-libs/mbedtls net-libs/mbedtls
+dev-libs/minizip virtual/minizip
+dev-libs/onetbb dev-cpp/tbb
+dev-libs/orc dev-lang/orc
+dev-libs/p11-kit app-crypt/p11-kit:
+dev-libs/pcre dev-libs/libpcre
+dev-libs/pcre++ dev-libs/libpcre
+dev-libs/pcre2 dev-libs/libpcre2
+dev-libs/popl dev-cpp/popl
+dev-libs/pth dev-libs/npth
+dev-libs/pybind11 dev-python/pybind11
+dev-libs/robin-map dev-cpp/robin-map
+dev-libs/spidermonkey dev-lang/spidermonkey
+dev-libs/talloc sys-libs/talloc
+dev-libs/umockdev dev-util/umockdev
+dev-libs/utf8proc dev-libs/libutf8proc
+dev-libs/xxHash dev-libs/xxhash
+dev-libs/yaml-cpp dev-cpp/yaml-cpp
+dev-node/yarn sys-apps/yarn
+dev-perl/App-XML-DocBook-Builder app-text/App-XML-DocBook-Builder
+dev-perl/Getopt-GUI-Long dev-perl/Getopt-GUI-Long
+dev-perl/Glib-Perl dev-perl/glib-perl
+dev-perl/Scalar-List-Utils virtual/perl-Scalar-List-Utils
+dev-python/Cython dev-python/cython
+dev-python/Jinja2 dev-python/jinja2
+dev-python/MarkupSafe dev-python/markupsafe
+dev-python/Pallets-Sphinx-Themes dev-python/pallets-sphinx-themes
+dev-python/Pillow dev-python/pillow
+dev-python/PyYAML dev-python/pyyaml
+dev-python/Pygments dev-python/pygments
+dev-python/Sphinx dev-python/sphinx
+dev-python/certifi dev-python/certifi:
+dev-python/flit_core dev-python/flit-core
+dev-python/importlib_metadata dev-python/importlib-metadata
+dev-python/libxml2 dev-libs/libxml2:
+dev-python/nftables net-firewall/nftables
+dev-python/setuptools dev-python/setuptools:
+dev-python/setuptools_scm dev-python/setuptools-scm
+dev-python/sphinx_rtd_theme dev-python/sphinx-rtd-theme
+dev-ruby/bundler dev-ruby/bundler:
+dev-scm/breezy dev-vcs/breezy
+dev-scm/cvs dev-vcs/cvs
+dev-scm/cvsps dev-vcs/cvsps
+dev-scm/git dev-vcs/git
+dev-scm/git-review dev-python/git-review
+dev-scm/mercurial dev-vcs/mercurial
+dev-scm/rcs dev-vcs/rcs
+dev-scm/subversion dev-vcs/subversion
+dev-tcl/expect dev-tcltk/expect
+dev-util/ack sys-apps/ack
+dev-util/datefudge app-misc/datefudge
+dev-util/doctest dev-cpp/doctest
+dev-util/dwarves dev-util/pahole
+dev-util/elfutils dev-libs/elfutils
+dev-util/ltrace dev-debug/ltrace
+dev-util/pkg-config virtual/pkgconfig
+dev-util/pybugz www-client/pybugz
+dev-util/strace dev-debug/strace
+dev-util/systemtap dev-debug/systemtap
+dev-util/tig dev-vcs/tig
+dev-util/universal-ctags dev-util/ctags
+dev-util/valgrind dev-debug/valgrind
+fonts/corefonts media-fonts/corefonts
+fonts/dejavu media-fonts/dejavu
+fonts/unifont media-fonts/unifont
+fonts/urw-fonts media-fonts/urw-fonts
+gnome-base/gnome-keyring gnome-base/gnome-keyring:
+gnome-bindings/pygobject dev-python/pygobject:3
+gnome-desktop/dconf gnome-base/dconf
+gnome-desktop/dconf-editor gnome-base/dconf-editor
+gnome-desktop/gcr app-crypt/gcr
+gnome-desktop/gnome-keyring gnome-base/gnome-keyring:
+gnome-desktop/gnome-shell gnome-base/gnome-shell
+gnome-desktop/gobject-introspection dev-libs/gobject-introspection:
+gnome-desktop/gsettings-desktop-schemas gnome-base/gsettings-desktop-schemas
+gnome-desktop/gvfs gnome-base/gvfs
+gnome-desktop/libgudev dev-libs/libgudev
+gnome-desktop/librsvg gnome-base/librsvg
+group/clock -
+group/cron -
+group/dialout -
+group/lock -
+group/log -
+group/lp -
+group/mail -
+group/man -
+group/utmp -
+kde-frameworks/kwayland kde-plasma/kwayland
+kde/plasma-workspace kde-plasma/plasma-workspace
+media-gfx/GraphicsMagick media-gfx/graphicsmagick
+media-gfx/ImageMagick media-gfx/imagemagick
+media-libs/ExifTool media-libs/exiftool
+media-libs/OpenJPEG media-libs/openjpeg
+media-libs/imath dev-libs/imath
+media-libs/jpeg media-libs/libjpeg-turbo:
+media-libs/lcms2 media-libs/lcms:2
+media-libs/liblqr media-libs/liblqr:
+media-libs/qrencode media-gfx/qrencode
+media-libs/vcdimager media-video/vcdimager
+media-sound/pulseaudio media-libs/libpulse
+media/ffmpeg media-video/ffmpeg:
+media/mediainfo media-video/mediainfo
+net-directory/openldap net-nds/openldap
+net-dns/bind-tools net-dns/bind
+net-dns/nss-myhostname sys-auth/nss-myhostname
+net-libs/cyrus-sasl dev-libs/cyrus-sasl
+net-libs/gsasl net-misc/gsasl
+net-libs/libbpf dev-libs/libbpf
+net-libs/libmaxminddb dev-libs/libmaxminddb
+net-libs/libmongoc dev-libs/mongo-c-driver
+net-libs/libnfsidmap net-fs/nfs-utils
+net-libs/libnl dev-libs/libnl:
+net-libs/libproxy net-libs/libproxy:
+net-libs/librabbitmq net-libs/rabbitmq-c
+net-libs/librelp dev-libs/librelp
+net-misc/neon net-libs/neon
+net-misc/open-iscsi sys-block/open-iscsi
+net-wireless/wireless_tools net-wireless/wireless-tools
+net-www/elinks www-client/elinks
+net-www/links www-client/links
+net-www/lynx www-client/lynx
+net-www/w3m www-client/w3m
+net/autossh net-misc/autossh
+net/chrony net-misc/chrony
+net/eventd net-misc/eventd
+net/yp-tools net-nds/yp-tools
+sci-libs/eigen dev-cpp/eigen
+sys-apps/bc sys-devel/bc
+sys-apps/colord x11-misc/colord
+sys-apps/db sys-libs/db:
+sys-apps/dialog dev-util/dialog
+sys-apps/eject sys-apps/util-linux
+sys-apps/eudev virtual/libudev
+sys-apps/lesspipe app-text/lesspipe
+sys-apps/lm_sensors sys-apps/lm-sensors
+sys-apps/man sys-apps/man-db
+sys-apps/mandoc app-text/mandoc
+sys-apps/module-init-tools sys-apps/kmod
+sys-apps/numactl sys-process/numactl
+sys-apps/pax-utils app-misc/pax-utils
+sys-apps/pciutils-data sys-apps/hwdata
+sys-apps/pnp-data sys-apps/hwdata
+sys-apps/power-profiles-daemon sys-power/power-profiles-daemon
+sys-apps/rsyslog app-admin/rsyslog
+sys-apps/skeleton-filesystem-layout sys-apps/baselayout
+sys-apps/socklog app-admin/socklog
+sys-apps/syslog-ng app-admin/syslog-ng
+sys-apps/sysstat app-admin/sysstat
+sys-apps/util-linux-ng sys-apps/util-linux
+sys-auth/polkit sys-auth/polkit:
+sys-boot/dracut sys-kernel/dracut
+sys-boot/efivar sys-libs/efivar
+sys-devel/autoconf dev-build/autoconf
+sys-devel/autoconf-archive dev-build/autoconf-archive
+sys-devel/autoconf-wrapper dev-build/autoconf-wrapper
+sys-devel/autoconf:2.5 dev-build/autoconf:2.69
+sys-devel/autoconf:2.7 dev-build/autoconf:
+sys-devel/automake dev-build/automake:
+sys-devel/automake-wrapper dev-build/automake-wrapper
+sys-devel/cmake dev-build/cmake
+sys-devel/ftjam dev-util/ftjam
+sys-devel/gcj -
+sys-devel/gdb dev-debug/gdb
+sys-devel/libtool dev-build/libtool
+sys-devel/lld llvm-core/lld
+sys-devel/lld:0 llvm-core/lld:
+sys-devel/lldb llvm-core/lldb
+sys-devel/make dev-build/make
+sys-devel/meson dev-build/meson
+sys-devel/ninja dev-build/ninja
+sys-devel/premake dev-util/premake
+sys-devel/samurai dev-build/samurai
+sys-devel/scons dev-build/scons
+sys-fs/ntfs-3g sys-fs/ntfs3g
+sys-fs/ntfs-3g_ntfsprogs sys-fs/ntfs3g
+sys-fs/parted sys-block/parted
+sys-fs/sshfs-fuse net-fs/sshfs
+sys-fs/udev virtual/udev
+sys-libs/db sys-libs/db:
+sys-libs/libatomic -
+sys-libs/libc++ llvm-runtimes/libcxx
+sys-libs/libc++abi llvm-runtimes/libcxxabi
+sys-libs/libgcc -
+sys-libs/libgfortran -
+sys-libs/libgomp -
+sys-libs/libiomp llvm-runtimes/openmp
+sys-libs/libobjc -
+sys-libs/libquadmath -
+sys-libs/libsanitizer -
+sys-libs/libstdc++ -
+sys-libs/llvm-libunwind llvm-runtimes/libunwind
+sys-libs/musl-compat -
+sys-libs/newt dev-libs/newt
+sys-libs/openmp llvm-runtimes/openmp
+sys-libs/wayland dev-libs/wayland
+sys-power/laptop-mode-tools app-laptop/laptop-mode-tools
+sys-sound/alsa-lib media-libs/alsa-lib
+sys-sound/alsa-oss media-libs/alsa-oss
+sys-sound/alsa-plugins media-plugins/alsa-plugins
+sys-sound/alsa-topology-conf media-libs/alsa-topology-conf
+sys-sound/alsa-ucm-conf media-libs/alsa-ucm-conf
+sys-sound/alsa-utils media-sound/alsa-utils
+user/log -
+virtual/awk app-alternatives/awk
+virtual/blas virtual/blas
+virtual/coreutils sys-apps/coreutils
+virtual/cpio app-alternatives/cpio
+virtual/dhcp-client net-misc/dhcpcd
+virtual/grep sys-apps/grep
+virtual/gzip app-alternatives/gzip
+virtual/jdk virtual/jdk:
+virtual/lzip app-arch/lzip
+virtual/mysql virtual/mysql
+virtual/ninja app-alternatives/ninja
+virtual/pkg-config virtual/pkgconfig
+virtual/sed sys-apps/sed
+virtual/sydbox -
+virtual/syslog virtual/logger
+virtual/tar app-alternatives/tar
+virtual/unzip app-arch/unzip
+virtual/usb virtual/libusb:
+virtual/wget net-misc/wget
+x11-apps/dunst x11-misc/dunst
+x11-apps/notification-daemon virtual/notification-daemon
+x11-apps/notify-osd x11-misc/notify-osd
+x11-apps/vbetool sys-apps/vbetool
+x11-dri/freeglut media-libs/freeglut
+x11-dri/glu virtual/glu
+x11-dri/libdrm x11-libs/libdrm
+x11-dri/mesa media-libs/mesa
+x11-libs/cairo x11-libs/cairo
+x11-libs/harfbuzz media-libs/harfbuzz
+x11-libs/libutempter sys-libs/libutempter
+x11-libs/pixman x11-libs/pixman:
+x11-libs/qt5compat dev-qt/qt5compat
+x11-libs/qtbase dev-qt/qtbase:
+x11-libs/qtsvg dev-qt/qtsvg
+x11-libs/qttools dev-qt/qttools
+x11-libs/wxGTK x11-libs/wxGTK:
+x11-proto/xorgproto x11-base/xorg-proto
+x11-server/xorg-server x11-base/xorg-server
+x11-utils/xcb-util x11-libs/xcb-util
+xfce-extra/notification-daemon-xfce xfce-extra/xfce4-notifyd
+licence AFL-3 AFL-3.0
+licence Apache-2.0-with-LLVM-exception Apache-2.0-with-LLVM-exceptions
+licence Arev BitstreamVera
+licence bitstream-font BitstreamVera
+licence Artistic-2.0 Artistic-2
+licence BSD-0 0BSD
+licence BSD-3 BSD
+licence CC0 CC0-1.0
+licence CC-Attribution-ShareAlike-2.5 CC-BY-SA-2.5
+licence CCPL-Attribution-3.0 CC-BY-3.0
+licence CCPL-Attribution-NonCommercial-4.0 CC-BY-NC-4.0
+licence CCPL-Attribution-NonCommercial-ShareAlike-3.0 CC-BY-NC-SA-3.0
+licence CCPL-Attribution-ShareAlike-2.0 CC-BY-SA-2.0
+licence CCPL-Attribution-ShareAlike-3.0 CC-BY-SA-3.0
+licence CCPL-Attribution-ShareAlike-4.0 CC-BY-SA-4.0
+licence CCPL-ShareAlike-1.0 CC-SA-1.0
+licence CC-PublicDomain CC-PD
+licence CDDL-1.0 CDDL
+licence Elastic-License Elastic
+licence Elastic-License-2.0 Elastic-2.0
+licence ImageMagick imagemagick
+licence Jasper-2.0 JasPer2.0
+licence libX11 MIT
+licence MIT-CMU MIT
+licence MIT-feh MIT
+licence X11 MIT
+licence cyrus-sasl BSD-with-attribution
+licence OpenLDAP-2.8 OPENLDAP
+licence PostgreSQL POSTGRESQL
+licence PSF PSF-2
+licence Ruby-1.8 Ruby
+licence Ruby-1.9 Ruby-BSD
+licence Unicode-Data Unicode-3.0
+licence ZPL-2.1 ZPL
+licence bzip2-withdocs BZIP2
+licence EDL-1.0 BSD
+licence less BSD-2
+licence ssh BSD
+licence tcp_wrappers tcp_wrappers_license
+licence visual public-domain
+licence pysqlite ZLIB
+licence PAM BSD
+licence UCL BSD
+licence lapack BSD
+licence DB Sleepycat
+licence CRACKLIB LGPL-2.1
+licence LLGPL LLGPL-2.1

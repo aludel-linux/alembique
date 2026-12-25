@@ -1,0 +1,243 @@
+#include "elog.hpp"
+
+#include "sys.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <ctime>
+#include <fcntl.h>
+#include <netdb.h>
+#include <syslog.h>
+#include <unistd.h>
+#include <utility>
+
+namespace rp {
+static std::string stamp(const char* format, bool utc = false) {
+    char b[80];
+    std::time_t now = std::time(nullptr);
+    std::tm tm;
+    utc ? gmtime_r(&now, &tm) : localtime_r(&now, &tm);
+    std::strftime(b, sizeof b, format, &tm);
+    return b;
+}
+
+static std::string replaced(std::string s, sv what, const std::string& with) {
+    for (size_t i = 0; (i = s.find(what, i)) != std::string::npos; i += with.size()) s.replace(i, what.size(), with);
+    return s;
+}
+
+static std::string host_name() {
+    char b[256] = "localhost";
+    gethostname(b, sizeof b - 1);
+    addrinfo want{}, *got = nullptr;
+    want.ai_flags = AI_CANONNAME;
+    std::string r = b;
+    if (!getaddrinfo(b, nullptr, &want, &got)) {
+        if (got && got->ai_canonname) r = got->ai_canonname;
+        freeaddrinfo(got);
+    }
+    return r;
+}
+
+// Quoted-printable: any text survives any mail server.
+static std::string printable(sv text) {
+    static const char hex[] = "0123456789ABCDEF";
+    std::string r;
+    size_t col = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        unsigned char c = text[i];
+        if (c == '\n') {
+            r += "\r\n", col = 0;
+            continue;
+        }
+        bool last = i + 1 == text.size() || text[i + 1] == '\n';
+        bool plain = (c > 32 && c < 127 && c != '=' && !(c == '.' && !col)) || ((c == ' ' || c == '\t') && !last);
+        if (col + (plain ? 1 : 3) > 75) r += "=\r\n", col = 0;
+        if (plain) r += char(c), ++col;
+        else r += '=', r += hex[c >> 4], r += hex[c & 15], col += 3;
+    }
+    return r;
+}
+
+static std::string header(std::string s) { // one line, and nothing but ASCII
+    for (char& c : s)
+        if (static_cast<unsigned char>(c) < 32) c = ' ';
+        else if (static_cast<unsigned char>(c) > 126) c = '?';
+    return s;
+}
+
+Elog::Elog(const Context& c, std::string root) : ctx_(c), root_(std::move(root)) {
+    auto classes = [](sv list, char sep) {
+        std::vector<std::string> r;
+        std::string w;
+        for (char x : std::string(list) + sep)
+            if (x == sep || std::isspace(static_cast<unsigned char>(x))) {
+                if (!w.empty()) r.push_back(std::exchange(w, {}));
+            } else w += char(std::toupper(static_cast<unsigned char>(x)));
+        return r;
+    };
+    auto usual = classes(ctx_.cfg.get("PORTAGE_ELOG_CLASSES", "log warn error"), ' ');
+    each_word(ctx_.cfg.get("PORTAGE_ELOG_SYSTEM", "save_summary echo"), [&](sv w) {
+        size_t colon = w.find(':');
+        std::string name(w.substr(0, colon));
+        std::replace(name.begin(), name.end(), '-', '_');
+        auto own = colon == sv::npos ? std::vector<std::string>{} : classes(w.substr(colon + 1), ',');
+        auto it = std::find_if(systems_.begin(), systems_.end(), [&](auto& s) { return s.first == name; });
+        if (it == systems_.end()) it = systems_.insert(systems_.end(), {name, {}});
+        it->second.insert(it->second.end(), own.begin(), own.end());
+    });
+    for (auto& s : systems_)
+        if (s.second.empty()) s.second = usual;
+}
+
+std::string Elog::save(const std::string& cpv, const std::string& text) {
+    std::string dir = ctx_.cfg.conf(ctx_.cfg.get("PORTAGE_LOGDIR", "/var/log/portage")) + "/elog", cat = cpv.substr(0, cpv.find('/'));
+    bool split = (" " + squeeze(ctx_.cfg.get("FEATURES")) + " ").find(" split-elog ") != std::string::npos;
+    dir += split ? "/" + cat : "";
+    make_dirs(dir);
+    std::string f = dir + "/" + (split ? "" : cat + ":") + cpv.substr(cat.size() + 1) + ":" + stamp("%Y%m%d-%H%M%S", true) + ".log";
+    write_file(f, text, 0644);
+    return f;
+}
+
+void Elog::add(const std::string& cpv, const std::vector<Message>& all) {
+    std::lock_guard guard(lock_);
+    for (auto& [name, classes] : systems_) {
+        std::vector<Message> lines;
+        std::string text, last;
+        for (auto& m : all) {
+            auto is = [&](const char* c) { return std::find(classes.begin(), classes.end(), c) != classes.end(); };
+            if (!is(m.type.c_str()) && !is("*")) continue;
+            if (std::string head = m.type + ": " + m.phase; head != last) text += head + "\n", last = head;
+            text += m.text + "\n";
+            lines.push_back(m);
+        }
+        if (lines.empty()) continue;
+        if (name == "echo") {
+            echo_.push_back({cpv, "", lines});
+            continue;
+        }
+        if (!ctx_.root) continue;
+        try {
+            if (name == "save") save(cpv, text);
+            else if (name == "save_summary") {
+                std::string dir = ctx_.cfg.conf(ctx_.cfg.get("PORTAGE_LOGDIR", "/var/log/portage")) + "/elog";
+                make_dirs(dir);
+                append_file(dir + "/summary.log", ">>> Messages generated by process " + std::to_string(getpid()) + " on " + stamp("%Y-%m-%d %H:%M:%S %Z") +
+                                                      " for package " + cpv + ":\n\n" + text + "\n");
+            } else if (name == "syslog") {
+                openlog("portage", LOG_PID, LOG_LOCAL5);
+                for (auto& m : lines)
+                    syslog(m.type == "ERROR" ? LOG_ERR : m.type == "WARN" || m.type == "QA" ? LOG_WARNING : m.type == "LOG" ? LOG_NOTICE : LOG_INFO, "%s: %s: %s",
+                           cpv.c_str(), m.phase.c_str(), m.text.c_str());
+                closelog();
+            } else if (name == "custom") {
+                std::string cmd = ctx_.cfg.get("PORTAGE_ELOG_COMMAND");
+                if (cmd.empty()) fail("custom is asked for, but PORTAGE_ELOG_COMMAND is not set");
+                Spawn s;
+                s.argv = {"bash", "-c", replaced(replaced(cmd, "${LOGFILE}", save(cpv, text)), "${PACKAGE}", cpv)};
+                commands_.push_back(spawn(s));
+            } else if (name == "mail") {
+                bool gone = true, other = false; // only messages from the removal?
+                for (auto& m : lines) {
+                    if (m.phase != "prerm" && m.phase != "postrm") gone = false, other = other || m.phase != "other";
+                }
+                bool some = std::any_of(lines.begin(), lines.end(), [](auto& m) { return m.phase == "prerm" || m.phase == "postrm"; });
+                std::string subject = replaced(ctx_.cfg.get("PORTAGE_ELOG_MAILSUBJECT"), "${PACKAGE}", cpv);
+                mail(replaced(subject, "${ACTION}", !some ? "merged" : gone || !other ? "unmerged" : "unknown"), text, {});
+            } else if (name == "mail_summary")
+                mail_.push_back({cpv, ">>> Messages generated for package " + cpv + " by process " + std::to_string(getpid()) + " on " + stamp("%Y%m%d-%H%M%S %Z") + ":\n\n" + text, {}});
+            else fail("PORTAGE_ELOG_SYSTEM names something unknown");
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, " * elog, %s: %s\n", name.c_str(), e.what());
+        }
+    }
+}
+
+// PORTAGE_ELOG_MAILURI is: address [[user:password@]server[:port]], where a server that is a path is a sendmail program
+// and a port above 100000 asks for STARTTLS.
+void Elog::mail(const std::string& subject, const std::string& body, const std::vector<std::string>& parts) {
+    const std::string uri = ctx_.cfg.get("PORTAGE_ELOG_MAILURI");
+    auto w = words(uri);
+    std::string to = w.empty() ? "root@localhost" : std::string(w[0]), server = w.size() > 1 ? std::string(w[1]) : "localhost", login, host = host_name();
+    std::string from = header(replaced(ctx_.cfg.get("PORTAGE_ELOG_MAILFROM", "portage@localhost"), "${HOST}", host));
+    if (size_t at = server.rfind('@'); at != std::string::npos) login = server.substr(0, at), server = server.substr(at + 1);
+    std::string text = "To: " + header(to) + "\r\nFrom: " + from + "\r\nSubject: " + header(replaced(subject, "${HOST}", host)) +
+                       "\r\nDate: " + stamp("%a, %d %b %Y %H:%M:%S %z") + "\r\nMIME-Version: 1.0\r\n";
+    const std::string type = "Content-Type: text/plain; charset=\"utf-8\"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n";
+    if (parts.empty()) text += type + printable(body);
+    else { // no line of quoted-printable text can look like this
+        const std::string line = "=_rp_" + std::to_string(getpid()) + "_" + std::to_string(std::time(nullptr));
+        text += "Content-Type: multipart/mixed; boundary=\"" + line + "\"\r\n\r\n--" + line + "\r\n" + type + printable(body);
+        for (auto& p : parts) text += "\r\n--" + line + "\r\n" + type + printable(p);
+        text += "\r\n--" + line + "--\r\n";
+    }
+    // The address alone, without the name in front of it.
+    auto bare = [](const std::string& s) {
+        size_t a = s.find('<'), b = s.find('>');
+        return a != std::string::npos && b != std::string::npos && a < b ? s.substr(a + 1, b - a - 1) : s;
+    };
+    char name[] = "/tmp/alm-mail-XXXXXX";
+    int fd = mkostemp(name, O_CLOEXEC); // only we can read it
+    if (fd < 0) fail_errno("cannot write a mail");
+    unlink(name);
+    Spawn s;
+    int secret[2] = {-1, -1};
+    bool program = server.starts_with("/");
+    if (program) {
+        text = replaced(text, "\r\n", "\n");
+        s.argv = {server, "-f", bare(from), to};
+    } else {
+        if (!in_path("curl")) fail("net-misc/curl is needed to send mail to a server");
+        std::string addr = server, port = "25";
+        if (size_t c = server.rfind(':'); c != std::string::npos && server.find(']', c) == std::string::npos) addr = server.substr(0, c), port = server.substr(c + 1);
+        long n = std::strtol(port.c_str(), nullptr, 10);
+        bool tls = n > 100000;
+        s.argv = {"curl", "--silent", "--show-error", "--max-time", "60", "--config", "/dev/fd/3", "--url", "smtp://" + addr + ":" + std::to_string(tls ? n - 100000 : n),
+                  "--mail-from", bare(from), "--mail-rcpt", bare(to), "--upload-file", "-"};
+        if (tls) s.argv.push_back("--ssl-reqd");
+        // The password goes through a pipe: arguments are visible to everyone.
+        if (pipe2(secret, O_CLOEXEC)) fail_errno("cannot make a pipe");
+        if (!login.empty()) {
+            std::string conf = "user = \"" + replaced(replaced(login, "\\", "\\\\"), "\"", "\\\"") + "\"\n";
+            if (write(secret[1], conf.data(), conf.size()) < 0) {}
+        }
+        close(secret[1]);
+        s.fds.push_back({secret[0], 3});
+    }
+    for (size_t k = 0; k < text.size();) {
+        ssize_t n = write(fd, text.data() + k, text.size() - k);
+        if (n <= 0) break;
+        k += n;
+    }
+    lseek(fd, 0, SEEK_SET);
+    s.in = fd;
+    int r = run(s);
+    close(fd);
+    if (secret[0] >= 0) close(secret[0]);
+    if (r) fail("the mail to " + to + " could not be sent by way of " + server);
+}
+
+void Elog::finish() {
+    std::lock_guard guard(lock_);
+    for (auto& n : std::exchange(echo_, {})) {
+        std::fprintf(stderr, "\n * Messages for package %s%s:\n\n", n.cpv.c_str(), root_.empty() ? "" : (" merged to " + root_ + "/").c_str());
+        for (auto& m : n.lines) std::fprintf(stderr, " * %s\n", m.text.c_str());
+    }
+    if (auto all = std::exchange(mail_, {}); !all.empty()) {
+        std::string body = "elog messages for the following packages generated by process " + std::to_string(getpid()) + " on host " + host_name() + ":\n";
+        std::vector<std::string> parts;
+        for (auto& n : all) {
+            if (std::string l = "- " + n.cpv + "\n"; body.find("\n" + l) == std::string::npos) body += l;
+            parts.push_back(n.text);
+        }
+        try {
+            mail(replaced(ctx_.cfg.get("PORTAGE_ELOG_MAILSUBJECT"), "${PACKAGE}", all.size() == 1 ? "one package" : "multiple packages"), body, parts);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, " * elog, mail_summary: %s\n", e.what());
+        }
+    }
+    for (pid_t p : std::exchange(commands_, {}))
+        if (int r = wait_for(p)) std::fprintf(stderr, " * elog, custom: PORTAGE_ELOG_COMMAND ended with status %d\n", r);
+}
+} // namespace rp
