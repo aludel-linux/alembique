@@ -10,8 +10,9 @@ Ebuilds are bash, so the part that runs them (`sh/ebuild.bash`) is bash too. It 
 as Portage (`/etc/portage`, `/var/db/pkg`, the world file, `PKGDIR`, `emerge.log`), so both can be
 used on one system in turn.
 
-**It has only ever run in a container.** Do not remove Portage, and do not let this near a system
-you cannot restore from a snapshot.
+**Experimental.** It has run in containers and virtual machines, and since 2026-12-26 on one laptop, as the only package manager of
+a desktop with 1211 packages. Do not remove Portage from a Gentoo you need, and do not let this near a system you
+cannot restore from a copy.
 
     cmake -S . -B build -G Ninja && cmake --build build
     ./build/alm -puDN @world                          # show the plan
@@ -481,6 +482,7 @@ Gentoo desktop, 1197 packages installed, compared with Portage 3.0.83:
 - Found on the way and fixed: with `--jobs` a running build kept the lock of the package database, so everything else
   waited for it; two downloads of the same binary package got in each other's way; `FEATURES=getbinpkg` did nothing;
   `-k` and `-g` pulled in build dependencies of installed packages, which `emerge` does not; a binary package refused
-  for its missing signature stayed in `PKGDIR` and could have passed for one of our own the next time
+  for its missing signature stayed in `PKGDIR` and could have passed for one of our own the next time; GCC was replaced while LLVM
+  was being compiled beside it, whose finished half was then compiled again
 
 Building does not get faster: that time belongs to the compilers.

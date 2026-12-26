@@ -3,7 +3,7 @@
 ## Reading the plan
 
 ```
-[ebuild     U  ] sys-apps/aludel-release-4::alembique [2]
+[ebuild     U  ] sys-apps/aludel-release-5::alembique [2]
 [binary  NS    ] sys-devel/binutils-2.46.1:2.46::gentoo [2.47]  USE="(cet) nls -doc"
 [ebuild  N     ] app-misc/tmux-3.8a::gentoo  USE="-debug (-selinux) -sixel"
 ```
@@ -50,6 +50,8 @@ Some options show more:
 | `-l 12` | do not start another while the load is above 12 |
 
 `-j` says how many **packages** are built at the same time. `MAKEOPTS` says how many compiler processes one package starts. The two multiply, so for large programs `-j 2 -l 14` is better than `-j 8`.
+
+GCC, the C library and the kernel headers are special, and so is clang when you compile with it: every build uses them. `alm` never replaces them while something else is being compiled, because that build would then start over. With `-j` it builds them first, and beside them only what will be finished sooner, judging by earlier builds. A package that was never built on this computer waits.
 
 ::: note
 Watch your memory. Chromium, LLVM or Qt WebEngine can take 2 GB for each compiler process. With 16 GB of memory, `MAKEOPTS="-j6"` is sensible.

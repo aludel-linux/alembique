@@ -22,17 +22,14 @@ Slots and subslots, `:=` with rebuilds, blockers, flags and their requirements, 
 
 ## What was not tested
 
-- longer work on a real, everyday computer,
+- long everyday use. One laptop has run Aludel since 26 December 2026: NVIDIA and AMD graphics, wireless and wired network, sound cards, fans, swap. It was moved there from a Gentoo, not installed with the menu,
+- the installer on a real computer; it was only used in virtual machines,
 - machines other than amd64,
 - EAPI 9, mail with STARTTLS,
 - systemd-boot, Secure Boot, LVM and encrypted disks on a real start,
 - snapshots in Limine's menu on a real start,
 - `gentoo-kernel` built with clang and lld. Built with GCC it was installed and started, and so were `gentoo-kernel-bin` and own kernels from `gentoo-sources`.
 
-## What Aludel itself lacks
+## Security
 
-- starting without UEFI,
-- firmware for wireless cards on the disc,
-- encryption and swap in the installer,
-- a graphical installer,
-- a team that watches over security: fixes come from Gentoo, and fetching them is up to you.
+No team watches over Aludel. Fixes come from Gentoo, and fetching them is up to you: `alm --sync`, then update.

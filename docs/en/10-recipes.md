@@ -184,7 +184,7 @@ Install Aludel on the new one with the menu, copy `/etc/alembique`, run `alm sys
 
 1. Read the end of `/var/tmp/portage/CATEGORY/PACKAGE/temp/build.log`. The real error is usually the **first** `error:`, not the last.
 2. `Killed`, or a compiler that stops suddenly, means too little memory. Lower `MAKEOPTS` and `--jobs`.
-3. Do you build with clang or with `-O3`? Try this one package with `env:gcc`.
+3. Do you build with clang or with `-O3`? Try this one package with `env:gcc`. If many packages complain about unknown compiler options, build `dev-lang/perl` and `dev-build/libtool` again: they remember the compiler they were built with.
 4. Run `alm --sync`. Testing versions are sometimes repaired within a day.
 5. Mask this version and go on. The rest of the system does not have to wait for it.
 
@@ -202,6 +202,14 @@ If that does not help, `alm snapshots back` gets you working again. You can look
 1. In the boot menu choose the snapshot from before the last change.
 2. After the start look at `alm snapshots`, then make it permanent: `alm snapshots back NUMBER`.
 3. If no snapshot starts, boot the Aludel disc, mount the system at `/mnt/aludel` as in *Installing by hand*, and enter it with `chroot`.
+
+## The login screen shows an error
+
+Themes for SDDM are not packages of Plasma's and are not updated with it. After a larger step of Plasma an old theme may ask for parts that are gone, and SDDM then shows its own plain screen with the message on it. You can still log in there. Choose another theme in `/etc/sddm.conf.d`, `Current=breeze` always fits, or get a newer version of yours.
+
+## Messages while the computer goes down
+
+`Failed to unmount /home` is harmless on Aludel. At that moment programs of the logged-in user are still running. s6 ends them afterwards and then unmounts what is left.
 
 ## No network after installing a desktop
 

@@ -2,9 +2,9 @@
 
 ## What you need
 
-- an x86-64 computer with UEFI; the installer does not support the old BIOS,
+- an x86-64 computer with UEFI,
 - a disk of at least 16 GiB, better 60 GiB for a desktop,
-- a network, best by cable: the disc has no firmware for wireless cards, so some of them will not work,
+- a network, best by cable,
 - 4 GB of memory for the system itself, 16 GB to compile a desktop in comfort,
 - a backup, if there is anything important on the disk.
 

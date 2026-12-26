@@ -94,30 +94,87 @@ void BuildTimes::record(const Config& c, const std::string& cpv, double seconds,
         append_file(log_file(c), std::to_string(std::time(nullptr)) + " " + cpv + b);
     } catch (const std::exception&) {} // a build does not fail for the statistics
 }
-double BuildTimes::together(const std::vector<Merge>& plan, const std::vector<double>& seconds, int jobs) {
-    size_t n = plan.size();
-    std::vector<int> state(n, 0);
-    std::vector<double> end(n, 0);
-    double now = 0;
-    size_t left = n;
-    int running = 0;
-    while (left) {
-        bool any = false;
-        for (size_t i = 0; i < n && running < std::max(1, jobs); ++i) {
-            if (state[i] || !std::all_of(plan[i].needs.begin(), plan[i].needs.end(), [&](int d) { return state[d] == 2; })) continue;
-            state[i] = 1, end[i] = now + seconds[i], ++running, any = true;
+Turns::Turns(const Config& c, const std::vector<Merge>& plan, const BuildTimes& times, int jobs_, bool apart) : jobs(jobs_) {
+    auto cc = words(c.get("CC"));
+    const bool clang = !cc.empty() && cc[0].substr(cc[0].rfind('/') + 1).find("clang") != sv::npos;
+    for (auto& m : plan) {
+        const sv cp = m.pkg->cp;
+        const bool tool = cp == "sys-devel/gcc" || cp == "sys-libs/glibc" || cp == "sys-libs/musl" || cp == "sys-kernel/linux-headers" || (clang && cp == "llvm-core/clang");
+        // Another slot leaves the one in use alone, and so does what goes into another system.
+        basic.push_back(tool && m.old && (m.host || !apart));
+        source.push_back(m.pkg->binary.empty());
+        auto g = source.back() ? times.of(cp) : BuildTimes::Guess{5, 0, 0, 1};
+        seconds.push_back(g.runs ? g.seconds : -1);
+    }
+    *this = Turns(plan, std::move(basic), std::move(source), std::move(seconds), jobs);
+}
+Turns::Turns(const std::vector<Merge>& plan, std::vector<char> basic_, std::vector<char> source_, std::vector<double> seconds_, int jobs_)
+    : basic(std::move(basic_)), source(std::move(source_)), first(basic), seconds(std::move(seconds_)), jobs(std::max(1, jobs_)) {
+    std::vector<size_t> todo;
+    for (size_t i = 0; i < plan.size(); ++i)
+        if (first[i]) todo.push_back(i);
+    while (!todo.empty()) {
+        size_t i = todo.back();
+        todo.pop_back();
+        for (int d : plan[i].needs)
+            if (!first[size_t(d)]) first[size_t(d)] = 1, todo.push_back(size_t(d));
+    }
+}
+size_t Turns::pick(const std::vector<char>& ready, const std::vector<char>& running, const std::vector<double>& left, bool* kept) const {
+    const size_t n = basic.size();
+    bool held = false;
+    double room = 0; // until everything that is compiled now will be done
+    for (size_t i = 0; i < n; ++i)
+        if (running[i]) held = held || basic[i], room = std::max(room, left[i]);
+    size_t other = n;
+    for (size_t i = 0; i < n; ++i) {
+        if (!ready[i]) continue;
+        if (held && (basic[i] || (source[i] && (seconds[i] < 0 || seconds[i] >= room)))) {
+            if (kept) *kept = true;
+            continue;
         }
-        if (!running && !any) break; // a circle; cannot be told
+        if (jobs == 1 || first[i]) return i; // one at a time: in the order of the plan
+        if (other == n) other = i;
+    }
+    return other;
+}
+double BuildTimes::together(const std::vector<Merge>& plan, const std::vector<double>& seconds, const Turns& turns) {
+    const size_t n = plan.size();
+    enum { Waiting, Building, Built, Done };
+    std::vector<int> state(n, Waiting);
+    std::vector<double> end(n, 0), left(n, 0);
+    double now = 0;
+    for (size_t done = 0; done < n;) {
+        for (;;) {
+            std::vector<char> ready(n, 0), running(n, 0);
+            int building = 0;
+            for (size_t i = 0; i < n; ++i) {
+                ready[i] = state[i] == Waiting && std::all_of(plan[i].needs.begin(), plan[i].needs.end(), [&](int d) { return state[size_t(d)] == Done; });
+                running[i] = state[i] == Building || state[i] == Built;
+                building += state[i] == Building;
+                left[i] = state[i] == Building ? end[i] - now : 0;
+            }
+            size_t i = building < turns.jobs ? turns.pick(ready, running, left) : n;
+            if (i == n) break;
+            state[i] = Building, end[i] = now + seconds[i];
+        }
         double next = INFINITY;
         for (size_t i = 0; i < n; ++i)
-            if (state[i] == 1) next = std::min(next, end[i]);
+            if (state[i] == Building) next = std::min(next, end[i]);
+        if (next == INFINITY) break; // a circle; cannot be told
         now = next;
         for (size_t i = 0; i < n; ++i)
-            if (state[i] == 1 && end[i] <= now) state[i] = 2, --running, --left;
+            if (state[i] == Building && end[i] <= now) {
+                if (turns.basic[i]) state[i] = Built;
+                else state[i] = Done, ++done;
+            }
+        if (std::none_of(state.begin(), state.end(), [](int s) { return s == Building; }))
+            for (auto& s : state)
+                if (s == Built) s = Done, ++done;
     }
     return now;
 }
-std::vector<std::string> BuildTimes::summary(const std::vector<Merge>& plan, int jobs, const std::string& build_dir, const std::string& root) const {
+std::vector<std::string> BuildTimes::summary(const std::vector<Merge>& plan, const Turns& turns, const std::string& build_dir, const std::string& root) const {
     std::vector<std::string> r;
     std::vector<double> secs;
     std::vector<uint64_t> disk;
@@ -138,13 +195,13 @@ std::vector<std::string> BuildTimes::summary(const std::vector<Merge>& plan, int
     std::string t = "Time: ";
     if (unknown == plan.size()) t += "not known, none of these was built here before";
     else {
-        t += "about " + duration(together(plan, secs, jobs));
+        t += "about " + duration(together(plan, secs, turns));
         if (unknown) t += ", without " + (unknown > 3 ? std::to_string(unknown) + " packages that were never built here" : join(names, ", ") + " (never built here)");
     }
     r.push_back(t);
     std::sort(disk.rbegin(), disk.rend());
     uint64_t most = 0;
-    for (size_t i = 0; i < disk.size() && i < size_t(std::max(1, jobs)); ++i) most += disk[i];
+    for (size_t i = 0; i < disk.size() && i < size_t(turns.jobs); ++i) most += disk[i];
     auto room = [](std::string p) -> uint64_t {
         struct statvfs s;
         while (statvfs(p.c_str(), &s)) {

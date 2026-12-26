@@ -18,7 +18,7 @@ The two are separate. You can put `alm` on an ordinary Gentoo next to Portage, a
 ## What state it is in
 
 ::: note
-This is experimental software. So far Aludel has only run in containers and virtual machines. Do not put it on a computer that holds anything you have no backup of, and do not remove Portage from a working Gentoo.
+This is experimental software. Aludel has run in containers and virtual machines, and since 26 December 2026 on one real laptop, as a full desktop with 1211 packages. Do not put it on a computer that holds anything you have no backup of, and do not remove Portage from a working Gentoo.
 :::
 
 The chapter *What is missing and what is untested* says what was checked and what was not. Read it before you install, not after.

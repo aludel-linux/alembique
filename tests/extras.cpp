@@ -98,9 +98,52 @@ static void times() {
     CHECK(u.of("a/c-lib").installed == 1u << 20);
     std::vector<Merge> plan(3);
     plan[2].needs = {0, 1};
-    CHECK(BuildTimes::together(plan, {10, 20, 5}, 1) == 35);
-    CHECK(BuildTimes::together(plan, {10, 20, 5}, 2) == 25);
-    CHECK(BuildTimes::together({}, {}, 2) == 0);
+    auto plain = [&](int jobs) { return Turns(plan, {0, 0, 0}, {1, 1, 1}, {10, 20, 5}, jobs); };
+    CHECK(BuildTimes::together(plan, {10, 20, 5}, plain(1)) == 35);
+    CHECK(BuildTimes::together(plan, {10, 20, 5}, plain(2)) == 25);
+    CHECK(BuildTimes::together({}, {}, Turns({}, {}, {}, {}, 2)) == 0);
+}
+// The compiler is not replaced under a build.
+static void turns() {
+    // 0: a large one, 1: the compiler, 2: a small one, 3: never built here, 4: a binary package
+    std::vector<Merge> plan(5);
+    Turns t(plan, {0, 1, 0, 0, 0}, {1, 1, 1, 1, 0}, {90, 60, 10, -1, 5}, 2);
+    bool kept = false;
+    CHECK(t.pick({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, &kept) == 1 && !kept);   // the compiler goes first
+    CHECK(t.pick({1, 0, 1, 1, 1}, {0, 1, 0, 0, 0}, {0, 60, 0, 0, 0}, &kept) == 2 && kept);   // beside it what is done before it
+    CHECK(t.pick({1, 0, 1, 1, 0}, {0, 1, 0, 0, 0}, {0, 10, 0, 0, 0}) == 5);                  // too late for that
+    CHECK(t.pick({1, 0, 0, 1, 1}, {0, 1, 0, 0, 0}, {0, 60, 0, 0, 0}) == 4);                  // binary packages are not compiled
+    CHECK(t.pick({0, 0, 1, 1, 0}, {1, 1, 0, 0, 0}, {40, 0, 0, 0, 0}) == 2);                  // it waits for the large one; there is time
+    CHECK(t.pick({0, 0, 1, 1, 0}, {1, 0, 0, 0, 0}, {40, 0, 0, 0, 0}) == 2);                  // without it, in the order of the plan
+    CHECK(t.pick({0, 0, 0, 1, 0}, {1, 0, 0, 0, 0}, {40, 0, 0, 0, 0}) == 3);
+    Turns one(plan, {0, 1, 0, 0, 0}, {1, 1, 1, 1, 0}, {90, 60, 10, -1, 5}, 1);
+    CHECK(one.pick({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}) == 0);                 // one at a time changes no order
+    // What the compiler needs goes before the rest as well.
+    std::vector<Merge> deep(3);
+    deep[2].needs = {1};
+    Turns d(deep, {0, 0, 1}, {1, 1, 1}, {90, 10, 60}, 2);
+    CHECK(d.pick({1, 1, 0}, {0, 0, 0}, {0, 0, 0}) == 1);
+    // Two of them are never built side by side.
+    Turns two(std::vector<Merge>(2), {1, 1}, {1, 1}, {60, 10}, 2);
+    CHECK(two.pick({0, 1}, {1, 0}, {60, 0}) == 2);
+    // The guess for the whole plan knows of it: the small one beside the compiler, then the large one.
+    std::vector<Merge> three(3);
+    CHECK(BuildTimes::together(three, {90, 60, 10}, Turns(three, {0, 1, 0}, {1, 1, 1}, {90, 60, 10}, 2)) == 150);
+    // Which ones they are.
+    Dir dir;
+    little_gentoo(dir);
+    Config c(dir.at);
+    BuildTimes::record(c, "sys-devel/gcc-16", 60, 0, 0);
+    Pkg gcc, clang, old;
+    gcc.cp = "sys-devel/gcc", clang.cp = "llvm-core/clang";
+    std::vector<Merge> p(4);
+    p[0].pkg = p[1].pkg = p[3].pkg = &gcc, p[2].pkg = &clang;
+    p[0].old = p[2].old = p[3].old = &old; // [1] goes into a slot of its own
+    p[3].host = true;
+    Turns w(c, p, BuildTimes(c), 2, false);
+    CHECK(w.basic == std::vector<char>({1, 0, 0, 1}));
+    CHECK(w.seconds[0] == 60 && w.seconds[2] < 0);
+    CHECK(Turns(c, p, BuildTimes(c), 2, true).basic == std::vector<char>({0, 0, 0, 1})); // into another system
 }
 static void waiting() {
     CHECK(!Pace::parse(""));
@@ -319,6 +362,7 @@ int main() {
     words_and_numbers();
     recipes();
     times();
+    turns();
     waiting();
     bars();
     mounts();

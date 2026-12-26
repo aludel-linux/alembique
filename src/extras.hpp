@@ -54,6 +54,25 @@ std::vector<Breakage> check_abi(const Config& c, const Installed& inst, const st
 std::string describe(const std::vector<Breakage>& v);
 
 // ---- pace.cpp: how long it takes, and when to wait -------------------------------------
+// Which package is built next, when several are built at the same time.
+//
+// The compiler and the C library are used by every build, and hardly any ebuild says so. When they are replaced while
+// something else is being compiled, their headers are newer than what is compiled already, and make and ninja start
+// over. So they are installed only when nothing is compiled, and what is built beside them is what will be finished by
+// then anyway.
+struct Turns {
+    std::vector<char> basic;     // everything is built with it, and it replaces the one in use
+    std::vector<char> source;    // compiled here, not a binary package
+    std::vector<char> first;     // basic, or needed by one that is
+    std::vector<double> seconds; // how long it will take; below 0: nobody knows
+    int jobs = 1;
+
+    Turns(const Config& c, const std::vector<Merge>& plan, const class BuildTimes& times, int jobs, bool apart);
+    Turns(const std::vector<Merge>& plan, std::vector<char> basic, std::vector<char> source, std::vector<double> seconds, int jobs);
+    // ready: may start; running: started and not finished; left: seconds until it is built. basic.size(): nothing now.
+    // `kept` is set when something is ready and only waits for one of the basic ones.
+    size_t pick(const std::vector<char>& ready, const std::vector<char>& running, const std::vector<double>& left, bool* kept = nullptr) const;
+};
 class BuildTimes {
 public:
     struct Guess {
@@ -65,8 +84,8 @@ public:
     Guess of(sv cp) const;
     static void record(const Config& c, const std::string& cpv, double seconds, uint64_t disk, uint64_t installed);
     // With so many jobs and nothing starting before what it needs is there.
-    static double together(const std::vector<Merge>& plan, const std::vector<double>& seconds, int jobs);
-    std::vector<std::string> summary(const std::vector<Merge>& plan, int jobs, const std::string& build_dir, const std::string& root) const;
+    static double together(const std::vector<Merge>& plan, const std::vector<double>& seconds, const Turns& turns);
+    std::vector<std::string> summary(const std::vector<Merge>& plan, const Turns& turns, const std::string& build_dir, const std::string& root) const;
 
 private:
     StrMap<std::vector<Guess>> runs_;

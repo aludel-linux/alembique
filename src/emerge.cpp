@@ -647,8 +647,15 @@ struct Session {
 
     int merge();
     int carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favorites);
-    bool one(Merge& m, size_t i, size_t n, std::mutex& merging, std::string& failed_log);
-    bool one(Merge& m, size_t i, size_t n, std::mutex& merging, std::string& failed_log, bool& too_big);
+    // What the builds that run at the same time know of each other.
+    struct Floor {
+        std::mutex m, merging; // for everything here and in the plan; for installing, one after the other
+        std::condition_variable cv;
+        std::vector<char> compiling; // from its start until it is built
+        std::vector<char> holding;   // built, and waits until nothing is compiled any more
+    };
+    bool one(Merge& m, size_t i, size_t n, Floor& floor, bool basic, std::string& failed_log);
+    bool one(Merge& m, size_t i, size_t n, Floor& floor, bool basic, std::string& failed_log, bool& too_big);
     int unmerge();
     int depclean(bool prune);
     int search();
@@ -704,15 +711,15 @@ bool Session::may_break(Job& j, const Merge& m, const std::string& of) {
     return stop;
 }
 
-bool Session::one(Merge& m, size_t i, size_t n, std::mutex& merging, std::string& failed_log) {
+bool Session::one(Merge& m, size_t i, size_t n, Floor& floor, bool basic, std::string& failed_log) {
     bool too_big = false;
-    if (one(m, i, n, merging, failed_log, too_big)) return true;
+    if (one(m, i, n, floor, basic, failed_log, too_big)) return true;
     if (!too_big || interrupted()) return false;
     std::fprintf(stderr, " * %s did not fit into the memory; it is built again on the disk\n", m.pkg->cpv().c_str());
-    return one(m, i, n, merging, failed_log, too_big);
+    return one(m, i, n, floor, basic, failed_log, too_big);
 }
 // `too_big`: comes back true when a build in memory had too little room; given true, it stays on the disk.
-bool Session::one(Merge& m, size_t i, size_t n, std::mutex& merging, std::string& failed_log, bool& too_big) {
+bool Session::one(Merge& m, size_t i, size_t n, Floor& floor, bool basic, std::string& failed_log, bool& too_big) {
     Pkg& p = *m.pkg;
     // A finished build of the very same thing saves this one.
     std::string made_of;
@@ -835,13 +842,26 @@ bool Session::one(Merge& m, size_t i, size_t n, std::mutex& merging, std::string
         if (!j.has("noclean")) j.clean();
         return true;
     }
+    {
+        std::unique_lock g(floor.m);
+        floor.compiling[i] = 0;
+        floor.cv.notify_all();
+        auto others = [&] { return std::count(floor.compiling.begin(), floor.compiling.end(), 1); };
+        if (basic && others()) { // see Turns
+            Screen::state("wait");
+            if (!Screen::now()) line(">>> Built " + of + " " + name + "; it is installed when nothing is compiled with the old one any more");
+            floor.holding[i] = 1;
+            while (others() && !interrupted()) floor.cv.wait_for(g, std::chrono::seconds(1));
+            floor.holding[i] = 0;
+        }
+    }
     if (may_break(j, m, of)) {
         if (!bin && !a.buildpkg && !j.has("buildpkg")) line(" * What was built is kept: " + bins.create(j));
         return broken();
     }
     {
         Screen::state("wait");
-        std::unique_lock g(merging);
+        std::unique_lock g(floor.merging);
         if (interrupted()) return false;
         Screen::state("install");
         if (!Screen::now()) line(">>> Installing " + of + " " + name);
@@ -899,8 +919,12 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
         if (!ok) return 1;
     }
     std::vector<int> state(n, 0); // 0 waiting, 1 running, 2 done, 3 failed, 4 left out
-    std::mutex m, merging;
-    std::condition_variable cv;
+    Floor floor;
+    auto& [m, merging, cv, compiling, holding] = floor;
+    compiling.assign(n, 0), holding.assign(n, 0);
+    const Turns turns(cfg, plan, BuildTimes(cfg), a.jobs, apart() || a.fetchonly || a.buildpkgonly);
+    std::vector<std::chrono::steady_clock::time_point> since(n);
+    bool told = false;
     std::vector<std::pair<size_t, std::string>> failed;
     int running = 0;
     auto save_rest = [&] { // for --resume
@@ -958,9 +982,9 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
     auto worker = [&] {
         std::unique_lock g(m);
         for (;;) {
-            size_t pick = n;
             bool open = false;
-            for (size_t i = 0; i < n && pick == n; ++i) {
+            std::vector<char> can(n, 0);
+            for (size_t i = 0; i < n; ++i) {
                 if (state[i]) continue;
                 bool ready = true;
                 for (int d : plan[i].needs) {
@@ -978,7 +1002,24 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
                     continue;
                 }
                 open = true;
-                if (ready) pick = i;
+                can[i] = ready;
+            }
+            size_t pick = n;
+            // One that waits to be installed leaves its place to another.
+            if (running - int(std::count(holding.begin(), holding.end(), 1)) < turns.jobs) {
+                std::vector<char> busy(n, 0);
+                std::vector<double> left(n, 0);
+                for (size_t i = 0; i < n; ++i) {
+                    busy[i] = state[i] == 1;
+                    if (compiling[i]) left[i] = std::max(0.0, turns.seconds[i] - std::chrono::duration<double>(std::chrono::steady_clock::now() - since[i]).count());
+                }
+                bool kept = false;
+                pick = turns.pick(can, busy, left, &kept);
+                if (kept && pick == n && !told) {
+                    for (size_t i = 0; i < n; ++i)
+                        if (busy[i] && turns.basic[i] && !screen) std::fprintf(stderr, " * The rest waits for %s: what is compiled now would be compiled again after it\n", plan[i].pkg->cpv().c_str());
+                    told = true;
+                }
             }
             bool stop = interrupted() || (!failed.empty() && !a.keep_going);
             if (!open || stop) return;
@@ -989,6 +1030,8 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
                 continue;
             }
             state[pick] = 1, ++running;
+            compiling[pick] = turns.source[pick], since[pick] = std::chrono::steady_clock::now();
+            if (turns.basic[pick]) told = false;
             g.unlock();
             if (screen) screen->start(pick, plan[pick].pkg->cpv());
             std::string old = plan[pick].old ? plan[pick].old->cpv() : "";
@@ -999,7 +1042,7 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
                     Job j(ctx, *plan[pick].pkg, Job::Source);
                     if (!plan[pick].pkg->binary.empty()) bins.bring(plan[pick].pkg->binary, fetcher), ok = true;
                     else ok = fetcher.fetch(j);
-                } else ok = one(plan[pick], pick, n, merging, log);
+                } else ok = one(plan[pick], pick, n, floor, turns.basic[pick], log);
             } catch (const std::exception& e) {
                 std::fprintf(stderr, " * %s: %s\n", plan[pick].pkg->cpv().c_str(), e.what());
             }
@@ -1012,7 +1055,7 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
             if (screen) screen->finish(pick, ok);
             if (std::lock_guard ng(notes_lock); !ok && !old.empty()) leaving.erase(old); // it stays
             g.lock();
-            --running;
+            --running, compiling[pick] = 0, holding[pick] = 0;
             state[pick] = ok ? 2 : 3;
             if (!ok) failed.emplace_back(pick, log);
             if (!a.fetchonly && !a.buildpkgonly) save_rest();
@@ -1021,7 +1064,8 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
     };
     {
         std::vector<std::jthread> pool;
-        for (int k = 0; k < std::clamp(a.fetchonly ? 1 : a.jobs, 1, int(n)); ++k) pool.emplace_back(worker);
+        const int extra = std::count(turns.basic.begin(), turns.basic.end(), 1) ? 1 : 0; // for one that waits
+        for (int k = 0; k < std::clamp(a.fetchonly ? 1 : a.jobs + (a.jobs > 1 ? extra : 0), 1, int(n)); ++k) pool.emplace_back(worker);
     }
     if (ahead.joinable()) ahead.request_stop(), ahead.join();
     pace.reset(), screen.reset();
@@ -1234,7 +1278,8 @@ int Session::merge() {
     }
     if (!bad && !plan.empty() && cfg.conf_root.empty() && !a.fetchonly && (a.verbose || a.ask || !a.pretend)) {
         std::string dir = ctx.tmp;
-        for (auto& l : BuildTimes(cfg).summary(plan, a.jobs, dir, cfg.root.empty() ? "/" : cfg.root)) std::printf("%s\n", l.c_str());
+        BuildTimes times(cfg);
+        for (auto& l : times.summary(plan, Turns(cfg, plan, times, a.jobs, apart()), dir, cfg.root.empty() ? "/" : cfg.root)) std::printf("%s\n", l.c_str());
         std::fflush(stdout);
     }
     std::string changed;
