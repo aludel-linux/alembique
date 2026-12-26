@@ -247,6 +247,8 @@ and Gentoo's recipes. What it builds keeps the licence of its authors.
   the whole dataset. `ALM_SNAPSHOTS_DATA` in `make.conf` names other places, `no` turns it off
 - **Time and room**: how long a plan will take, how much a build needs and how much larger the system gets, from
   earlier builds (also those by `emerge`, from its log)
+- **The compiler first**: GCC, the C library and the kernel headers (and clang, when it is the compiler) are never replaced while
+  something else is being compiled. With `-j` they are built first, and beside them only what will be finished sooner
 - **`--pause battery,busy=40`** (`ALM_PAUSE`): builds stop while the computer runs on its battery, or while other programs
   use more than 40 % of the processor
 - **Building in memory** (`ALM_TMPFS`: `yes`, `no`, `8G`): each package that is small enough gets a tmpfs of its own on its build
