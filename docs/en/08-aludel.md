@@ -123,10 +123,12 @@ They go onto the new disk, because the disc lives in memory.
 # mkdir -p /mnt/aludel/var/db/repos /mnt/aludel/var/cache/distfiles
 # mkdir -p /mnt/aludel/var/tmp /var/db/repos
 # mount --bind /mnt/aludel/var/db/repos /var/db/repos
-# cp -r /usr/share/aludel/overlay /var/db/repos/alembique
+# git clone --depth 1 https://github.com/aludel-linux/overlay.git /var/db/repos/alembique
 # cp /usr/share/aludel/*.tar.xz /mnt/aludel/var/cache/distfiles/
 # alm webrsync
 ```
+
+When GitHub does not answer, take the older copy of the disc: `cp -r /usr/share/aludel/overlay /var/db/repos/alembique`. The new system then has that directory in its description, with a note on how to change over. Otherwise `alm --sync` brings later recipes.
 
 ## System
 

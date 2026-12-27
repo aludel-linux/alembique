@@ -58,7 +58,7 @@ int sync_repos(const Context& ctx, const std::vector<std::string>& names) {
             if (!exists(r.path + "/.git")) {
                 make_dirs(r.path);
                 if (!list_all(r.path).empty()) {
-                    std::fprintf(stderr, "!!! %s is not empty and not a git repository\n", r.path.c_str());
+                    std::fprintf(stderr, "!!! %s is not empty and not a git repository; move it away, then alm --sync %s fetches it\n", r.path.c_str(), r.name.c_str());
                 } else {
                     s.argv = {"git", "clone"};
                     if (depth != "0") s.argv.insert(s.argv.end(), {"--depth", depth});
