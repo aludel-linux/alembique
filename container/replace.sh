@@ -7,10 +7,10 @@ mkdir -p /etc/portage/repos.conf
 for f in /etc/portage/repos.conf/*; do # repositories in somebody's home are not here
 	l=$(sed -n 's/^location *= *//p' "$f" | tail -1); [[ -z $l || -d $l ]] || rm "$f"
 done
-cp -r /src/distro/overlay /opt/overlay
+cp -r /src/distro/overlay /opt/overlay; rm -rf /opt/overlay/.git
 printf '[alembique]\nlocation = /opt/overlay\npriority = 10\n' > /etc/portage/repos.conf/alembique.conf
 d=$(portageq distdir); mkdir -p "$d"
-tar -C /src --exclude=./build --exclude=./distro --exclude=./container --exclude=./patches --exclude=./.git -cJf "$d/alembique-0.3.tar.xz" --transform 's,^\.,alembique-0.3,' .
+bash /src/distro/own-source.sh /opt/overlay sys-apps/alembique /src "$d"
 cp /src/build/alm /tmp/alm
 /tmp/alm -p --depclean > /work/clean-before.txt
 [[ ! -d $(echo /var/db/pkg/app-portage/gentoolkit-*) ]] || /tmp/alm -C app-portage/gentoolkit > /dev/null # needs Portage's Python modules

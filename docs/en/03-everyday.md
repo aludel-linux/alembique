@@ -129,7 +129,7 @@ dev-vcs/git-2.98.0:0::gentoo
                           sys-apps/alembique > git
   Built 2026-12-25 03:01, takes 51 MiB
   Needed by:
-    sys-apps/alembique-0.3                     to run: dev-vcs/git
+    sys-apps/alembique-0.4                     to run: dev-vcs/git
   Flags:
     +curl                       the default of the ebuild
     +iconv                      the profile default/linux/amd64/23.0/../..
