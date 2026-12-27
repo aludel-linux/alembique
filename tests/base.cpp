@@ -358,8 +358,36 @@ static void environment() { // /etc/profile.env is read again for each package: 
     CHECK(now("PATH") == "/usr/bin"); // a moment without the file changes nothing
 }
 
+// Held base slots must not make -uDN @world pull older slots as [NS].
+static void slotted_base() {
+    World w;
+    w.put("etc/alembique/base.conf", "x/llvm\nx/llvm:22\n");
+    for (const char* v : {"5.0", "5.1", "5.3"}) w.ebuild("g", std::string("x/sh-") + v, std::string("SLOT=") + v + "\n");
+    for (const char* v : {"20", "21", "22", "23"}) w.ebuild("g", std::string("x/llvm-") + v, std::string("SLOT=") + v + "\n");
+    w.ebuild("g", "x/app-1", "RDEPEND=x/sh x/sh:* x/llvm\n");
+    w.ebuild("o", "x/olduser-1", "RDEPEND=x/llvm:21\n");
+    w.installed("x/sh-5.3", "g"), w.put("var/db/pkg/x/sh-5.3/SLOT", "5.3");
+    w.installed("x/llvm-22", "g"), w.put("var/db/pkg/x/llvm-22/SLOT", "22");
+    w.installed("x/llvm-23", "g"), w.put("var/db/pkg/x/llvm-23/SLOT", "23");
+    w.installed("x/app-1", "g", "x/sh x/sh:* x/llvm");
+    Config c(w.at.string());
+    Installed i(c);
+    Tree t(c);
+    Base b = Base::read(c);
+    std::vector<Atom> world = b.atoms;
+    world.push_back(*parse_atom("x/app"));
+    Options o;
+    o.update = o.deep = o.newuse = true;
+    b.bind(c, i, o, false);
+    Result r = Resolver(c, t, i, o).solve({}, world, world);
+    CHECK(r.errors.empty() && r.merges.empty());
+    // An explicit request for an older slot from a port still installs that slot.
+    r = Resolver(c, t, i, o).solve({*parse_atom("x/olduser")}, {}, world);
+    CHECK(r.errors.empty() && r.merges.size() == 2 && b.objections(c, i, r.merges, false).empty());
+}
+
 int main() {
-    reading(), belonging(), plans(), binaries(), copied(), stale_rebuild(), stale_binary(), rivals(), itself(), slots(), environment();
+    reading(), belonging(), plans(), binaries(), copied(), stale_rebuild(), stale_binary(), rivals(), itself(), slots(), environment(), slotted_base();
     std::printf("%d checks, %d failed\n", ran, failed);
     return failed != 0;
 }

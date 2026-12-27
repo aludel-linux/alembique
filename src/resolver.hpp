@@ -118,6 +118,7 @@ private:
     void push_deps(Pkg* p);
     const Dep& deps(Pkg& p, DepClass c);
     Pkg* choose(const Req& r);
+    bool keep_installed(const Pkg& inst, const Pkg& ebuild) const;
     bool may_rebuild(const Atom& a, Pkg* parent);
     Pkg* best_ebuild(const Atom& a, Pkg* parent, bool with_use, bool with_learned = true);
     Pkg* join(sv cp, sv slot, const std::vector<Req>& reqs);

@@ -234,6 +234,41 @@ static void plans() {
         w.ebuild("x/req-1", "IUSE=ssl nls\nREQUIRED_USE=ssl? ( !nls )\n");
         CHECK(w.plan("x/req") == "req-1 !");
     }
+    {
+        World w; // unslotted -uDN keeps a newer installed slot instead of pulling older slots as [NS]
+        for (const char* v : {"14", "15", "16"}) w.ebuild(std::string("x/gcc-") + v, std::string("SLOT=") + v + "\n");
+        w.ebuild("x/alt-1");
+        w.ebuild("x/app-1", "RDEPEND=x/gcc x/gcc:* || ( x/gcc x/alt )\n");
+        w.installed("x/gcc-16", "16");
+        w.installed("x/app-1", "0", "x/gcc x/gcc:* || ( x/gcc x/alt )");
+        Options ux = u;
+        ux.exclude.push_back(*parse_atom("x/gcc:16"));
+        CHECK(w.plan("x/gcc x/app", ux, "x/gcc x/app") == "");
+        ux.exclude.push_back(*parse_atom("x/gcc:15"));
+        CHECK(w.plan("x/gcc x/app", ux, "x/gcc x/app") == "");
+        CHECK(w.plan("x/gcc:15", ux, "x/gcc x/app").ends_with("!")); // explicitly excluded and not installed
+        Options ux16 = u;
+        ux16.exclude.push_back(*parse_atom("x/gcc:16"));
+        CHECK(w.plan("x/gcc:15", ux16, "x/gcc x/app") == "gcc-15"); // explicit older slot still installs
+        // Masked newer slot does not pull an older slot as [NS] either.
+        w.put("etc/portage/package.mask", "=x/gcc-16\n");
+        CHECK(w.plan("x/gcc x/app", u, "x/gcc x/app") == "");
+        // Same-slot: --exclude does not downgrade, while package.mask still does.
+        w.ebuild("x/foo-1"), w.ebuild("x/foo-2");
+        w.installed("x/foo-2");
+        Options fx = u;
+        fx.exclude.push_back(*parse_atom("=x/foo-2"));
+        CHECK(w.plan("x/foo", fx, "x/foo") == "");
+        w.put("etc/portage/package.mask", "=x/foo-2\n");
+        CHECK(w.plan("x/foo", u, "x/foo") == "foo-1");
+    }
+    {
+        World w; // unslotted -uDN still upgrades to a newer slot when one is available
+        w.ebuild("x/gcc-15", "SLOT=15\n");
+        w.ebuild("x/gcc-16", "SLOT=16\n");
+        w.installed("x/gcc-15", "15");
+        CHECK(w.plan("x/gcc", u, "x/gcc") == "gcc-16");
+    }
 }
 
 static void settings() { // checked against Portage with tests/makeconf.py

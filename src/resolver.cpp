@@ -192,6 +192,12 @@ bool Resolver::built_again(Pkg& old, Pkg& now) const {
     return false;
 }
 
+bool Resolver::keep_installed(const Pkg& inst, const Pkg& ebuild) const {
+    int cmp = vercmp(inst.ver, ebuild.ver);
+    return inst.slot != ebuild.slot ? (cmp > 0 || (cmp == 0 && (excluded(inst) || !opt_.changed_slot)))
+                                    : (cmp > 0 && excluded(inst));
+}
+
 Pkg* Resolver::choose(const Req& r) {
     const Atom& a = *r.atom;
     bool slot_op = may_rebuild(a, r.parent);
@@ -214,7 +220,6 @@ Pkg* Resolver::choose(const Req& r) {
                     (!best || vercmp(s->pkg->ver, best->ver) > 0))
                     best = s->pkg;
         if (best) return best;
-        bool reasons = opt_.newuse || opt_.changed_use || opt_.newrepo || opt_.changed_deps || opt_.changed_slot;
         for (Pkg* i : inst_.versions(a.cp)) {
             if (!usable(i)) continue;
             if (reasons)
@@ -227,11 +232,15 @@ Pkg* Resolver::choose(const Req& r) {
         }
     }
     Pkg* c = best_ebuild(a, r.parent, true);
-    if (!c) {
-        for (Pkg* i : inst_.versions(a.cp))
-            if (usable(i)) return i;
-        return nullptr;
-    }
+    Pkg* inst = nullptr;
+    for (Pkg* i : inst_.versions(a.cp))
+        if (usable(i)) {
+            inst = i;
+            break;
+        }
+    if (!c) return inst;
+    // An older slot in the tree is no upgrade over a newer slot already installed, nor may --exclude downgrade.
+    if (inst && keep_installed(*inst, *c)) return inst;
     if (reinstall || opt_.emptytree) return c;
     Pkg* i = inst_.in_slot(c->cp, c->slot);
     if (i && i->ver == c->ver && usable(i) && !built_again(*i, *c)) return i;
@@ -636,7 +645,7 @@ void Resolver::decide(const Choice& c) {
             any = any || named;
             inst = inst && (named || virt);
             Pkg* e = best_ebuild(*a, c.parent, true);
-            Pkg* p = e ? e : exact;
+            Pkg* p = e && !(exact && keep_installed(*exact, *e)) ? e : exact;
             if (!p) {
                 use_ok = false;
                 p = best_ebuild(*a, c.parent, false);
