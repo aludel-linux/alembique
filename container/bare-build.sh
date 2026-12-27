@@ -15,7 +15,7 @@ mapfile -t made < <(grep -oE 'CMAKE_BINARY_DIR}/[a-z]+\.cpp' "$list" | sed 's,.*
 # name and source of each program, but not of those that only the finished system has
 mapfile -t programs < <(sed -nE 's/^add_executable\(([a-z_-]+) (EXCLUDE_FROM_ALL )?([a-z/]+\.cpp)\)$/\1 \3/p' "$list" | grep -vE '^(assay|husk) ')
 ((${#core[@]} > 30 && ${#made[@]} == 3 && ${#programs[@]} > 9)) || { echo "CMakeLists.txt does not look as expected" >&2; exit 1; }
-export flags="-std=c++23 -O2 -pthread -I$src/src"
+export flags="-std=c++23 -O2 -D_GLIBCXX_ASSERTIONS -pthread -I$src/src"
 {
 	for f in "${core[@]}"; do printf '%s\0%s\0' "$src/$f" "$out/o/${f//\//_}.o"; done
 	for f in "${made[@]}"; do [[ -f $out/$f ]] || { echo "nothing makes $f here" >&2; exit 1; }; printf '%s\0%s\0' "$out/$f" "$out/o/$f.o"; done

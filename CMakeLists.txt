@@ -7,6 +7,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 add_compile_options(-Wall -Wextra -Wno-missing-field-initializers)
+add_compile_definitions(_GLIBCXX_ASSERTIONS)
 # The ebuild side is a bash script inside the program, so that the two always fit together.
 file(READ sh/ebuild.bash RP_SCRIPT)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS sh/ebuild.bash)
