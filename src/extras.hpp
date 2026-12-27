@@ -204,8 +204,14 @@ private:
 class Screen {
 public:
     enum Style { None, Candy, Blocks, Plain };
+    struct Download {
+        size_t files = 0, done_files = 0;
+        uint64_t total = 0, done = 0, file_size = 0, file_have = 0;
+        double progress() const;
+        std::string label() const;
+    };
     static Style style(sv name);
-    Screen(size_t total, Style s, std::vector<double> guesses); // takes standard output and error over
+    Screen(size_t total, Style s, std::vector<double> guesses, bool fetch_only = false); // takes standard output and error over
     ~Screen();
     static Screen* now(); // the one that is up
     void start(size_t i, const std::string& cpv); // the calling thread works on this one from now on
@@ -213,7 +219,10 @@ public:
     // About the package of the calling thread; nothing happens in a thread that has none, or without a screen.
     static void log(const std::string& file);
     static void state(const std::string& text); // unpack, compile, ...
-    static void download(const std::string& file, uint64_t size); // empty: finished
+    static void download_start(size_t files, uint64_t total_bytes);
+    static void download(const std::string& file, uint64_t size); // empty: active file finished, package fetch still open
+    static void download_done(uint64_t bytes);
+    static void download_end(); // all downloads of this package finished; building begins now
     void note(const std::string& s); // shown beside the total, "waiting"
     static std::string bar(double part, int width, Style s, bool colour, int tick);
     static double from_log(sv tail); // "[12/40]" and "[ 30%]"; below 0: no telling
@@ -221,10 +230,12 @@ public:
 private:
     struct Row {
         std::string cpv, log, text, file;
-        uint64_t size = 0;
+        Download dl;
+        uint64_t dl_sample_bytes = 0;
+        double dl_bps = 0;
         double shown = 0;
-        std::chrono::steady_clock::time_point since, phase;
-        bool on = false, over = false;
+        std::chrono::steady_clock::time_point since, phase, dl_sample_time;
+        bool on = false, over = false, fetching = false, dl_sample_set = false;
     };
     void loop(std::stop_token t);
     void clear();
@@ -232,7 +243,7 @@ private:
     std::vector<Row> rows_;
     std::vector<double> guess_;
     Style style_;
-    bool colour_;
+    bool colour_, fetch_only_;
     size_t done_ = 0, failed_ = 0;
     int lines_ = 0, tick_ = 0;
     int out_ = -1, err_ = -1, pipe_ = -1;

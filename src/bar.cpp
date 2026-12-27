@@ -97,8 +97,22 @@ double Screen::from_log(sv s) {
     return -1;
 }
 
+double Screen::Download::progress() const {
+    uint64_t have = done + (file_size ? std::min(file_have, file_size) : file_have);
+    if (total) return std::min(1.0, double(have) / double(total));
+    if (files > 1) return std::min(1.0, double(done_files) / double(files));
+    return -1;
+}
+std::string Screen::Download::label() const {
+    uint64_t have = done + (file_size ? std::min(file_have, file_size) : file_have);
+    std::string s = human(have) + (total ? "/" + human(total) : "");
+    if (files > 1) s = std::to_string(std::min(files, done_files + 1)) + "/" + std::to_string(files) + " " + s;
+    return s;
+}
+
 Screen* Screen::now() { return current; }
-Screen::Screen(size_t total, Style s, std::vector<double> guesses) : rows_(total), guess_(std::move(guesses)), style_(s), colour_(colours(1)), begun_(clock_::now()) {
+Screen::Screen(size_t total, Style s, std::vector<double> guesses, bool fetch_only)
+    : rows_(total), guess_(std::move(guesses)), style_(s), colour_(colours(1)), fetch_only_(fetch_only), begun_(clock_::now()) {
     guess_.resize(total);
     std::fflush(stdout), std::fflush(stderr);
     int p[2];
@@ -165,12 +179,69 @@ void Screen::state(const std::string& t) {
         s->rows_[my_row].text = t, s->rows_[my_row].phase = clock_::now();
     }
 }
+void Screen::download_start(size_t files, uint64_t total_bytes) {
+    if (Screen* s = current; s && my_row >= 0) {
+        std::lock_guard g(s->m_);
+        auto& r = s->rows_[my_row];
+        r.fetching = true;
+        r.file.clear();
+        r.dl = {files, 0, total_bytes, 0, 0, 0};
+        r.dl_sample_set = false;
+        r.dl_bps = 0;
+        r.phase = clock_::now();
+    }
+}
 void Screen::download(const std::string& f, uint64_t size) {
     if (Screen* s = current; s && my_row >= 0) {
         std::lock_guard g(s->m_);
         auto& r = s->rows_[my_row];
-        r.file = f, r.size = size, r.phase = clock_::now();
-        if (f.empty()) r.since = clock_::now(), r.shown = 0; // building begins now
+        if (f.empty()) {
+            r.file.clear();
+            r.dl.file_size = r.dl.file_have = 0;
+            return;
+        }
+        if (!r.fetching) {
+            r.fetching = true;
+            r.dl = {1, 0, size, 0, 0, 0};
+            r.dl_sample_set = false;
+            r.dl_bps = 0;
+        } else {
+            if (r.dl.done_files >= r.dl.files) r.dl.files = r.dl.done_files + 1;
+            if (r.dl.total && size && r.dl.done + size > r.dl.total) r.dl.total = r.dl.done + size;
+            else if (!size) r.dl.total = 0;
+        }
+        r.file = f;
+        r.dl.file_size = size;
+        r.dl.file_have = 0;
+        r.phase = clock_::now();
+    }
+}
+void Screen::download_done(uint64_t bytes) {
+    if (Screen* s = current; s && my_row >= 0) {
+        std::lock_guard g(s->m_);
+        auto& r = s->rows_[my_row];
+        if (!r.fetching) return;
+        r.dl.done += bytes;
+        ++r.dl.done_files;
+        if (r.dl.done_files > r.dl.files) r.dl.files = r.dl.done_files;
+        if (r.dl.total && r.dl.done > r.dl.total) r.dl.total = r.dl.done;
+        r.file.clear();
+        r.dl.file_size = r.dl.file_have = 0;
+        r.phase = clock_::now();
+    }
+}
+void Screen::download_end() {
+    if (Screen* s = current; s && my_row >= 0) {
+        std::lock_guard g(s->m_);
+        auto& r = s->rows_[my_row];
+        if (!r.fetching) return;
+        r.fetching = false;
+        r.file.clear();
+        r.dl = {};
+        r.dl_sample_set = false;
+        r.dl_bps = 0;
+        r.since = r.phase = clock_::now();
+        r.shown = 0; // building begins now
     }
 }
 void Screen::note(const std::string& s) {
@@ -191,7 +262,7 @@ void Screen::draw() {
     if (partial_.size() > 4096) o += std::exchange(partial_, {}) + "\n";
     int width = std::clamp(cols / 3, 10, 50), n = 0;
     std::string count = std::to_string(rows_.size());
-    double all = 0, sum = 0, left = 0;
+    double all = 0, sum = 0, left = 0, dl_bps = 0;
     bool every = true;
     double typical = 0;
     int known = 0;
@@ -212,11 +283,24 @@ void Screen::draw() {
         }
         double part = -1;
         std::string right;
-        if (!r.file.empty()) {
+        if (r.fetching) {
             struct stat st;
-            uint64_t have = stat(r.file.c_str(), &st) ? 0 : uint64_t(st.st_size);
-            if (r.size) part = std::min(1.0, double(have) / double(r.size));
-            right = human(have) + (r.size ? " of " + human(r.size) : "");
+            uint64_t have = !r.file.empty() && !stat(r.file.c_str(), &st) ? uint64_t(st.st_size) : 0;
+            r.dl.file_have = have;
+            uint64_t cur = r.dl.done + (r.dl.file_size ? std::min(have, r.dl.file_size) : have);
+            auto now = clock_::now();
+            if (!r.dl_sample_set) {
+                r.dl_sample_bytes = cur, r.dl_sample_time = now, r.dl_sample_set = true;
+            } else if (double dt = std::chrono::duration<double>(now - r.dl_sample_time).count(); dt >= 0.5) {
+                if (cur >= r.dl_sample_bytes) {
+                    double inst = double(cur - r.dl_sample_bytes) / dt;
+                    r.dl_bps = r.dl_bps > 0 ? 0.65 * r.dl_bps + 0.35 * inst : inst;
+                }
+                r.dl_sample_bytes = cur, r.dl_sample_time = now;
+            }
+            dl_bps += r.dl_bps;
+            part = r.dl.progress();
+            right = r.dl.label();
         } else {
             right = r.text + (r.text.empty() ? "" : " ") + duration(since(r.since));
             if (r.text == "compile" && !r.log.empty()) {
@@ -234,13 +318,13 @@ void Screen::draw() {
             }
             if (part >= 0) part = r.shown = std::max(part, r.shown);
         }
-        all += weight * std::max(0.0, r.file.empty() ? part : 0.0);
-        left += guess_[i] > 0 ? std::max(1.0, guess_[i] - since(r.since)) : 0;
+        all += weight * std::max(0.0, !r.fetching || fetch_only_ ? part : 0.0);
+        left += guess_[i] > 0 ? (r.fetching ? guess_[i] : std::max(1.0, guess_[i] - since(r.since))) : 0;
         every = every && guess_[i] > 0;
         if (n + 2 >= high) continue;
         std::string no = std::to_string(i + 1);
         std::string head = "(" + std::string(count.size() - no.size(), ' ') + no + "/" + count + ") ";
-        int room = cols - 1 - width - 7 - int(head.size()), info = std::min(22, std::max(0, room - 16));
+        int room = cols - 1 - width - 7 - int(head.size()), info = std::min(room >= 44 ? 24 : 22, std::max(0, room - 16));
         char pct[8] = "      ";
         if (part >= 0) std::snprintf(pct, sizeof pct, " %4.0f%%", std::floor(part * 100));
         o += head + cut(r.cpv, size_t(std::max(4, room - info - 1))) + " " + cut(right, size_t(info)) + " " + bar(part, width, style_, colour_, tick_ + int(i)) + pct + "\n";
@@ -249,7 +333,10 @@ void Screen::draw() {
     double part = sum > 0 ? all / sum : 0;
     std::string t = "Total " + std::to_string(done_) + " of " + count + (failed_ ? ", " + std::to_string(failed_) + " failed" : "");
     if (!note_.empty()) t += ", " + note_;
-    else if (every && left > 0) t += ", about " + duration(left / double(std::max<size_t>(1, size_t(std::count_if(rows_.begin(), rows_.end(), [](auto& r) { return r.on; }))))) + " left";
+    else {
+        if (dl_bps >= 1) t += ", " + human(uint64_t(dl_bps)) + "/s";
+        if (!fetch_only_ && every && left > 0) t += ", about " + duration(left / double(std::max<size_t>(1, size_t(std::count_if(rows_.begin(), rows_.end(), [](auto& r) { return r.on; }))))) + " left";
+    }
     char pct[8];
     std::snprintf(pct, sizeof pct, " %4.0f%%", std::floor(part * 100));
     o += (colour_ ? "\033[1m" : "") + cut(t, size_t(std::max(4, cols - 1 - width - 7))) + (colour_ ? "\033[0m" : "") + " " + bar(part, width, style_, colour_, tick_) + pct + "\n";

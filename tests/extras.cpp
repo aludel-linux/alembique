@@ -184,6 +184,22 @@ static void bars() {
     CHECK(Screen::from_log("nothing\n") < 0);
     CHECK(Screen::from_log("[1/0]\n") < 0);
     CHECK(Screen::from_log("") < 0);
+    // Per-package download aggregation across multiple files.
+    Screen::Download d{4, 1, 1000, 200, 300, 150};
+    CHECK(std::abs(d.progress() - 0.35) < 1e-9);
+    CHECK(d.label() == "2/4 350 B/1.0 KiB");
+    d.file_have = 500; // clamped to current file size
+    CHECK(std::abs(d.progress() - 0.5) < 1e-9);
+    d.done = 500, d.done_files = 2, d.file_size = d.file_have = 0; // between files: stays monotonic
+    CHECK(std::abs(d.progress() - 0.5) < 1e-9);
+    CHECK(d.label() == "3/4 500 B/1.0 KiB");
+    Screen::Download one{1, 0, 1024 * 1024, 0, 1024 * 1024, 512 * 1024};
+    CHECK(std::abs(one.progress() - 0.5) < 1e-9);
+    CHECK(one.label() == "512 KiB/1.0 MiB");
+    Screen::Download unknown_one{1, 0, 0, 0, 0, 2048};
+    CHECK(unknown_one.progress() < 0 && unknown_one.label() == "2.0 KiB");
+    Screen::Download unknown_many{4, 2, 0, 2048, 0, 1024};
+    CHECK(std::abs(unknown_many.progress() - 0.5) < 1e-9 && unknown_many.label() == "3/4 3.0 KiB");
 }
 static void mounts() {
     const char* text = "22 1 0:20 /@ / rw,noatime shared:1 - btrfs /dev/sda2 rw,subvolid=256,subvol=/@\n"

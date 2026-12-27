@@ -990,7 +990,7 @@ int Session::carry_out(std::vector<Merge>& plan, const std::vector<Atom>& favori
         BuildTimes times(cfg);
         std::vector<double> guess;
         for (auto& m : plan) guess.push_back(m.pkg->binary.empty() && !a.fetchonly ? times.of(m.pkg->cp).seconds : 5);
-        screen.emplace(n, looks, guess);
+        screen.emplace(n, looks, guess, a.fetchonly);
     }
     std::optional<Pace> pace;
     pace.emplace(a.fetchonly ? Pace::Rules{} : Pace::parse(a.pause_given ? a.pause : cfg.get("ALM_PAUSE")), [&](const std::string& s) {

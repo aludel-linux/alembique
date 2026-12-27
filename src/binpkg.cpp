@@ -1,5 +1,6 @@
 #include "binpkg.hpp"
 
+#include "extras.hpp"
 #include "hash.hpp"
 #include "resolver.hpp"
 #include "version.hpp"
@@ -663,7 +664,16 @@ std::string BinStore::bring(const std::string& where, Fetcher& f, const std::str
     Gone gone{part + ".portage_lockfile"}, gone_too{part};
     if (good(to)) return to;
     unlink(part.c_str());
-    if (!f.download(where, part, log) || !good(part)) {
+    uint64_t expected = 0;
+    if (auto s = item->data.find("SIZE"); s != item->data.end()) expected = std::strtoull(s->second.c_str(), nullptr, 10);
+    struct DownloadEnd {
+        ~DownloadEnd() { Screen::download_end(); }
+    } end_download;
+    Screen::download_start(1, expected);
+    Screen::download(part, expected);
+    bool got = f.download(where, part, log);
+    Screen::download("", 0);
+    if (!got || !good(part)) {
         unlink(part.c_str());
         // What the list names and the server does not have: the list is too old, whatever its time says.
         std::string host = where.substr(0, where.size() - item->data.at("PATH").size() - 1);
@@ -671,9 +681,10 @@ std::string BinStore::bring(const std::string& where, Fetcher& f, const std::str
         utimensat(AT_FDCWD, (ctx_.cfg.host("/var/cache/edb/binhost/") + host.substr(host.find("://") + 3) + "/Packages").c_str(), never, 0);
         fail("cannot get " + where + "; the next run asks for a new list of packages");
     }
-    if (strict) check(part, part + ".look"); // before it is kept: among our own packages nobody could tell any more where it came from
     struct stat st;
     if (stat(part.c_str(), &st)) fail_errno(part);
+    Screen::download_done(uint64_t(st.st_size));
+    if (strict) check(part, part + ".look"); // before it is kept: among our own packages nobody could tell any more where it came from
     st.st_uid = geteuid(), st.st_gid = getegid(), st.st_mode = S_IFREG | 0644;
     clone_file(part, to + ".partial", st);
     unlink(part.c_str());

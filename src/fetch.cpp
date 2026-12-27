@@ -316,6 +316,25 @@ bool Fetcher::fetch(Job& j, bool check_only) {
     }
     bool ok = true;
     std::vector<std::string> blocked;
+    struct DownloadEnd {
+        ~DownloadEnd() { Screen::download_end(); }
+    } end_download;
+    if (!check_only) {
+        size_t need_files = 0;
+        uint64_t need_bytes = 0;
+        bool all_sized = true;
+        std::set<std::string> seen;
+        for (auto& f : j.sources) {
+            if (!seen.insert(f.name).second) continue;
+            auto it = manifest.find(f.name);
+            const ManifestEntry* e = it == manifest.end() ? nullptr : &it->second;
+            if (!find(f.name, e).empty()) continue;
+            ++need_files;
+            if (e && e->size) need_bytes += e->size;
+            else all_sized = false;
+        }
+        if (need_files) Screen::download_start(need_files, all_sized ? need_bytes : 0);
+    }
     for (auto& f : j.sources) {
         auto it = manifest.find(f.name);
         const ManifestEntry* e = it == manifest.end() ? nullptr : &it->second;
@@ -349,7 +368,10 @@ bool Fetcher::fetch(Job& j, bool check_only) {
         make_dirs(ctx_.distdir());
         std::string to = ctx_.distdir() + "/" + f.name, part = to + ".__download__";
         Lock lock(ctx_.distdir() + "/." + f.name + ".portage_lockfile", f.name);
-        if (!find(f.name, e).empty()) continue; // someone else got it while we waited
+        if (!find(f.name, e).empty()) { // someone else got it while we waited
+            Screen::download_done(e ? e->size : 0);
+            continue;
+        }
         std::string log = ctx_.quiet ? j.log : "";
         bool got = false;
         for (auto& u : list) {
@@ -394,6 +416,12 @@ bool Fetcher::fetch(Job& j, bool check_only) {
         chmod(part.c_str(), 0664);
         if (ctx_.root && ctx_.uid && chown(part.c_str(), ctx_.uid, ctx_.gid)) {}
         if (rename(part.c_str(), to.c_str())) fail_errno("cannot keep " + to);
+        uint64_t got_bytes = e ? e->size : 0;
+        if (!got_bytes) {
+            struct stat st;
+            if (!stat(to.c_str(), &st)) got_bytes = uint64_t(st.st_size);
+        }
+        Screen::download_done(got_bytes);
         note_down(f.name, to);
         unlink((ctx_.distdir() + "/." + f.name + ".portage_lockfile").c_str());
     }
