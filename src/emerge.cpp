@@ -1837,7 +1837,7 @@ int emerge_command(const std::vector<std::string>& argv, bool only_pretend) {
     Args a;
     parse(argv, a, only_pretend);
     if (a.action == "help") return std::fputs(usage, stdout), 0;
-    if (a.action == "version") return std::puts("alembique 0.4"), 0;
+    if (a.action == "version") return std::puts("alembique 0.4.1"), 0;
     auto roots = [&] {
         for (auto [r, name] : {std::pair{&a.root, "ROOT"}, {&a.conf_root, "PORTAGE_CONFIGROOT"}}) {
             if (const char* e = getenv(name); r->empty() && e && !only_pretend) *r = e;
