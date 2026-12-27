@@ -384,6 +384,16 @@ static void slotted_base() {
     // An explicit request for an older slot from a port still installs that slot.
     r = Resolver(c, t, i, o).solve({*parse_atom("x/olduser")}, {}, world);
     CHECK(r.errors.empty() && r.merges.size() == 2 && b.objections(c, i, r.merges, false).empty());
+    // A newer slot in the tree does not touch a held base slot without --base, but --base upgrades it.
+    w.ebuild("g", "x/sh-6.0", "SLOT=6.0\n");
+    Tree t2(c);
+    r = Resolver(c, t2, i, o).solve({}, world, world);
+    CHECK(r.errors.empty() && r.merges.empty());
+    Options ob;
+    ob.update = ob.deep = ob.newuse = true;
+    b.bind(c, i, ob, true);
+    r = Resolver(c, t2, i, ob).solve({}, world, world);
+    CHECK(r.errors.empty() && r.merges.size() == 1 && r.merges[0].pkg->cpv() == "x/sh-6.0");
 }
 
 int main() {

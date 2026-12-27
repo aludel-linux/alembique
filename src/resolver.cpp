@@ -193,9 +193,9 @@ bool Resolver::built_again(Pkg& old, Pkg& now) const {
 }
 
 bool Resolver::keep_installed(const Pkg& inst, const Pkg& ebuild) const {
+    if (excluded(inst)) return true;
     int cmp = vercmp(inst.ver, ebuild.ver);
-    return inst.slot != ebuild.slot ? (cmp > 0 || (cmp == 0 && (excluded(inst) || !opt_.changed_slot)))
-                                    : (cmp > 0 && excluded(inst));
+    return inst.slot != ebuild.slot && (cmp > 0 || (cmp == 0 && !opt_.changed_slot));
 }
 
 Pkg* Resolver::choose(const Req& r) {
