@@ -90,7 +90,7 @@ private:
     // Facts kept between passes; each one makes the next pass avoid a dead end.
     StrMap<std::vector<Req>> learned_;
     std::unordered_set<Pkg*> masked_;
-    StrSet rebuild_;
+    StrMap<Pkg*> rebuild_; // by slot, the installed package
     std::map<std::pair<Pkg*, std::string>, bool> forced_use_;
     std::unordered_map<Pkg*, bool> can_rebuild_;
     std::deque<Atom> pulled_; // learned_ points into it

@@ -620,6 +620,40 @@ struct Session {
         return r.errors.empty() && r.changes.empty() && r.blocks.empty() ? 0 : 1;
     }
 
+    // The := dependencies of what is going to be compiled, as they will be in ROOT.
+    std::vector<Atom> libraries_there(const Result& r) {
+        std::vector<Atom> out;
+        std::set<std::string> seen;
+        for (auto& m : r.merges) {
+            if (!m.pkg->binary.empty()) continue;
+            Dep d = parse_dep(m.pkg->dep_text[DEPEND]);
+            std::function<void(uint32_t)> look = [&](uint32_t g) {
+                children(d, g, [&](uint32_t k) {
+                    auto& n = d.nodes[k];
+                    if (n.kind != DepNode::Leaf) {
+                        if ((n.kind != DepNode::IfUse && n.kind != DepNode::IfNotUse) || flag_on(cfg, *m.pkg, n.text) == (n.kind == DepNode::IfUse)) look(k);
+                        return;
+                    }
+                    auto& a = d.atoms[n.atom];
+                    if (a.blocker || a.slot_op != '=') return;
+                    const Pkg* best = nullptr;
+                    auto consider = [&](const Pkg* p) {
+                        if (p->cp == a.cp && matches(cfg, *p, a, m.pkg, false) && (!best || vercmp(p->ver, best->ver) > 0)) best = p;
+                    };
+                    for (auto& x : r.merges) consider(x.pkg);
+                    for (Pkg* p : inst.versions(a.cp)) // unless something else takes its slot
+                        if (std::none_of(r.merges.begin(), r.merges.end(), [&](auto& x) { return x.pkg->cp == p->cp && x.pkg->slot == p->slot; })) consider(p);
+                    if (!best) return;
+                    Atom s;
+                    s.cp = best->cp, s.slot = best->slot, s.subslot = best->subslot;
+                    if (seen.insert(s.str()).second) out.push_back(s);
+                });
+            };
+            if (d.ok) look(0);
+        }
+        return out;
+    }
+
     // What the merges into ROOT need for building goes into / before them.
     void add_tools(Result& r) {
         std::vector<Pkg*> builders;
@@ -629,7 +663,10 @@ struct Session {
         Options o = a.opt;
         o.elsewhere = false;
         if (a.opt.find_binary) o.find_binary = [&](Pkg& p) { bins.find_for(p, host, tree, !a.opt.usepkgonly); };
-        Result t = Resolver(cfg, tree, host, o).solve({}, {}, world, builders);
+        // A library is linked from here and used there: both have to be of the same kind (gnutls wanted libleancrypto.so.1,
+        // and the new system had only libleancrypto.so.1.9; 2026-12-27).
+        std::vector<Atom> same = libraries_there(r);
+        Result t = Resolver(cfg, tree, host, o).solve({}, same, world, builders);
         int n = t.merges.size();
         for (auto& m : r.merges) {
             for (auto* v : {&m.needs, &m.parents})

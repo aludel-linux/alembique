@@ -747,9 +747,10 @@ void Resolver::pass(const std::vector<Atom>& args, const std::vector<Atom>& sets
 void Resolver::take(const Req& r, DepClass cls) {
     if (Pkg* p = choose(r)) {
         add(p, r, cls);
-        // The parent was built against another subslot, so it has to be built again.
-        if (may_rebuild(*r.atom, r.parent) && p->subslot != r.atom->subslot)
-            if (rebuild_.insert(key_of(*r.parent)).second) dirty_ = true;
+        // The parent was built against another subslot, so it has to be built again. What counts is the package in the plan:
+        // another request may have settled the slot already.
+        if (auto s = sel_.find(key_of(*p)); may_rebuild(*r.atom, r.parent) && (s == sel_.end() ? p : s->second.pkg)->subslot != r.atom->subslot)
+            if (rebuild_.emplace(key_of(*r.parent), r.parent).second) dirty_ = true;
         return;
     }
     if (r.optional) return;
@@ -831,7 +832,7 @@ void Resolver::check_reverse() {
                     Pkg* was = final_match(a, p, true);
                     if (!was || a.blocker || final_match(a, p, false)) continue;
                     std::string key = key_of(*was);
-                    if (may_rebuild(a, p) && rebuild_.insert(key_of(*p)).second) {
+                    if (may_rebuild(a, p) && rebuild_.emplace(key_of(*p), p).second) {
                         Atom self;
                         self.cp = p->cp;
                         self.slot = p->slot;
@@ -861,6 +862,18 @@ void Resolver::check_reverse() {
 
 // Requests learned from a package that is no longer in the graph must not bind.
 bool Resolver::drop_stale() {
+    // An earlier pass may have tried a newer library that the plan does without in the end. What was learned about that
+    // library has to be known in the next pass, so it goes only after this.
+    if (std::erase_if(rebuild_, [&](const auto& kv) {
+               auto& [key, p] = kv;
+               if (std::any_of(pulled_.begin(), pulled_.end(), [&](auto& a) { return a.cp == p->cp && a.slot == p->slot; })) return false;
+               for (int c = 0; c < DEP_CLASSES; ++c)
+                   for (auto& a : deps(*p, DepClass(c)).atoms)
+                       if (!a.blocker && built_slot_op(a, p) && !final_match(a, p, false)) return false;
+               can_rebuild_[p] = false; // else it lets the newer one in again, and its binary package does not
+               return true;
+           }) > 0)
+        return true;
     bool any = false;
     for (auto& [k, l] : learned_)
         any |= std::erase_if(l, [&](const Req& r) {

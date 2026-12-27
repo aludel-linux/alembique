@@ -1,6 +1,7 @@
 #include "base.hpp"
 #include "binpkg.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -173,6 +174,55 @@ static void binaries() {
     }
 }
 
+// What was to be built again for a newer library stays when the plan ends without that library (CI, 2026-12-27).
+static void stale_rebuild() {
+    for (bool held : {true, false}) {
+        World w;
+        for (const char* v : {"3", "4"}) w.ebuild("g", std::string("x/ssl-") + v, std::string("SLOT=0/") + v + "\n");
+        w.installed("x/ssl-3", "g"), w.put("var/db/pkg/x/ssl-3/SLOT", "0/3");
+        w.ebuild("g", "x/app-1", "RDEPEND=x/ssl:=\n"), w.installed("x/app-1", "g", "x/ssl:0/3=");
+        w.ebuild("g", "x/old-1", held ? "RDEPEND=<x/ssl-4\n" : ""), w.installed("x/old-1", "g", held ? "<x/ssl-4" : "");
+        Config c(w.at.string());
+        Installed i(c);
+        Tree t(c);
+        for (auto world : {std::vector{*parse_atom("x/app"), *parse_atom("x/old")}, {*parse_atom("x/old"), *parse_atom("x/app")}}) {
+            Options o;
+            o.update = o.deep = true;
+            Result r = Resolver(c, t, i, o).solve({}, world, world);
+            CHECK(r.errors.empty() && r.merges.size() == (held ? 0 : 2));
+            for (auto& m : r.merges) CHECK(m.rebuild == (m.pkg->cp == "x/app"));
+        }
+    }
+}
+
+// The same when only the binary package of what would be built again wants the old library.
+static void stale_binary() {
+    World w;
+    for (const char* v : {"3", "4"}) w.ebuild("g", std::string("x/ssl-") + v, std::string("SLOT=0/") + v + "\n");
+    w.installed("x/ssl-3", "g"), w.put("var/db/pkg/x/ssl-3/SLOT", "0/3");
+    std::vector<Atom> world;
+    std::string all = "PACKAGES: 2\n\n";
+    for (std::string n : {"x/app", "x/bpp"}) {
+        w.ebuild("g", n + "-1", "RDEPEND=x/ssl:=\n"), w.installed(n + "-1", "g", "x/ssl:0/3=");
+        world.push_back(*parse_atom(n));
+        all += "CPV: " + n + "-1\nPATH: " + n + "-1-1.gpkg.tar\nREPO: g\nBUILD_TIME: 100\nRDEPEND: x/ssl:0/3=\n\n";
+    }
+    w.put("var/cache/binpkgs/Packages", all);
+    Config c(w.at.string());
+    Installed i(c);
+    Tree t(c);
+    Context ctx(c);
+    BinStore bins(ctx);
+    bins.load_local();
+    CHECK(bins.count() == 2);
+    Options o;
+    o.update = o.deep = o.usepkg = true;
+    o.find_binary = [&](Pkg& p) { bins.find_for(p, i, t); };
+    Result r = Resolver(c, t, i, o).solve({}, world, world);
+    // Either everything moves to the new library, or nothing is touched; never the same again for nothing.
+    CHECK(r.errors.empty() && (r.merges.empty() || std::any_of(r.merges.begin(), r.merges.end(), [](auto& m) { return m.pkg->cpv() == "x/ssl-4"; })));
+}
+
 // Packages that somebody copied into PKGDIR count without a line in the list; what is damaged or has the wrong name does not.
 static void copied() {
     World w;
@@ -309,7 +359,7 @@ static void environment() { // /etc/profile.env is read again for each package: 
 }
 
 int main() {
-    reading(), belonging(), plans(), binaries(), copied(), rivals(), itself(), slots(), environment();
+    reading(), belonging(), plans(), binaries(), copied(), stale_rebuild(), stale_binary(), rivals(), itself(), slots(), environment();
     std::printf("%d checks, %d failed\n", ran, failed);
     return failed != 0;
 }
